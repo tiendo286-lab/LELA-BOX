@@ -90,7 +90,7 @@ Không đăng nhập. Mẫu: màn hình "Khách tự đặt" trên canvas (bản
 2. **Giờ đến**: gọn, không thành bảng to — ba nút Sáng (08:00–11:45) · Chiều (12:00–17:45) · Tối (18:00–22:00), dưới là một hàng mốc 15 phút cuộn ngang. Mốc sớm hơn `bây giờ + 30 phút` (làm tròn lên 15 phút) bị ẩn; buổi đã qua hết thì báo "chọn buổi khác".
 3. **Chọn box**: 4 ô (Tầng 1 cửa sổ · Tầng 1 thường · Tầng 2 cửa sổ · Tầng 2 thường), mỗi ô ghi "Còn N box" hoặc xám "Hết box giờ này". Ô không có box nào thuộc loại đó (Chủ chưa đánh dấu) thì ẩn.
 4. **Tên + số điện thoại** (bắt buộc, SĐT 10–11 số) + ô Turnstile.
-5. Nút **Đặt box** → màn "Đã giữ box cho bạn" (ngày, giờ, tầng + loại, tên; nhắc đến muộn 15 phút tự nhả; số điện thoại quán để đổi / huỷ).
+5. Nút **Đặt box** → màn **"Đặt box thành công"** (ngày, giờ đến, giữ box tới, tầng + loại) + khung Lưu ý, chữ anh Tiến chốt 03/12: *"Lela Working Box Coffee xin phép các bạn chỉ giữ chỗ trong vòng 15 phút. Nếu có thay đổi thời gian trong quá trình nhận box, vui lòng liên hệ hotline của quán."* kèm số hotline (`settings.shop_phone`).
 - Tắt `online_on` → trang chỉ hiện "Hiện quán nhận đặt qua tin nhắn" + link TikTok.
 - Hai hàm công khai, **cấp cho `anon`**, chỉ trả số đếm, không trả tên / SĐT:
   - `app_pub_avail(p_date date, p_start_min int)` → `[{floor, window, left}]`.
