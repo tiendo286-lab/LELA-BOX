@@ -162,7 +162,7 @@ Bỏ `#/hoa-don`, `#/kho`, `#/bao-cao` phần tiền và mục bán hàng trong 
 
 ## 8. Còn chờ anh
 
-- Tạo tài khoản Cloudflare (miễn phí) để lấy mã Turnstile — em hướng dẫn từng bước khi tới lượt.
+- Tạo tài khoản Cloudflare (miễn phí) để lấy mã Turnstile — **anh Tiến 03/12: làm sau**. Trước đó trang khách chạy không có ô "Tôi không phải máy" (web tự ẩn ô, máy chủ tự bỏ qua); vẫn còn chặn 1 SĐT 1 phiếu và tạm dừng 30 phút khi dồn 10 phiếu / 10 phút. Có mã thì chỉ cần điền, không sửa mã.
 - Số điện thoại quán + link TikTok để hiện trên trang khách.
 - Đánh dấu tầng / cửa sổ của từng box thật trong Cài đặt sau khi web chạy.
 - Cách chọn box ở 6.4 (giữ đề xuất hay đơn giản hoá).
