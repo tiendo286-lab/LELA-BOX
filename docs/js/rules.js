@@ -55,20 +55,21 @@ export function checkBooking(input, ctx) {
   if (input.date > addDays(today, 6)) return fail('Chỉ đặt trước tối đa 7 ngày');
   const from = atMs(input.date, input.startMin);
   if (from < ctx.now) return fail('Giờ này đã qua');
-  if (input.startMin % 30 || input.durMin % 30 || input.durMin < 30) return fail('Giờ phải theo bước 30 phút');
   const w = dayWindow(s);
-  if (input.startMin < w.openMin || input.startMin + input.durMin > w.closeMin) return fail(`Ngoài giờ mở cửa (${s.open}–${s.close})`);
+  if (input.startMin % 15 || input.durMin % 15 || input.durMin < 15) return fail('Giờ phải theo bước 15 phút');
+  if (input.startMin < w.openMin || input.startMin > w.closeMin - 60) return fail(`Giờ đến phải từ ${fmtMin(w.openMin)} tới ${fmtMin(w.closeMin - 60)}`);
+  const durMin = Math.min(input.durMin, w.closeMin - input.startMin);
   for (const id of ids) {
     const b = ctx.boxes.find((x) => x.id === id);
     if (!b || b.active === false) return fail(`${boxName(ctx.boxes, id)} đang tạm ngừng`);
   }
-  const range = [from, from + input.durMin * MIN];
+  const range = [from, from + durMin * MIN];
   for (const id of ids) {
     const c = clashes(id, range, ctx.visits, ctx.now, s, ctx.ignoreVisitIds || []);
     if (c.length) return fail(clashText(c[0], ctx));
   }
   const cap = s.perBox * ids.length;
-  return { error: null, warn: Number(input.people) > cap ? `${ids.length} box chỉ chứa ${cap} người` : null };
+  return { error: null, warn: Number(input.people) > cap ? `${ids.length} box chỉ chứa ${cap} người` : null, durMin };
 }
 
 // Khách vào box lúc này: chặn nếu box đang có người; báo nếu vướng lượt đặt sắp tới
@@ -97,4 +98,99 @@ export function checkCheckIn(boxId, ctx, selfVisitId = null) {
 export function freeBoxes(date, startMin, durMin, ctx) {
   const from = atMs(date, startMin), range = [from, from + durMin * MIN];
   return ctx.boxes.filter((b) => b.active !== false && !clashes(b.id, range, ctx.visits, ctx.now, ctx.settings, ctx.ignoreVisitIds || []).length);
+}
+
+// ===== Đặt chỗ mới (03/12): giữ tới đóng cửa, khách tự đặt, xếp box, gợi ý vãng lai, tự nhả / tự chuyển =====
+
+export function holdMinutes(startMin, s) {
+  return Math.max(0, Math.min(s.holdMin, dayWindow(s).closeMin - startMin));
+}
+
+// Mốc giờ khách tự đặt: bước 15 phút từ giờ mở tới đóng cửa − 60; hôm nay bỏ mốc chưa đủ `lead` phút
+export function onlineSlots(date, ctx, lead = 30) {
+  const { openMin, closeMin } = dayWindow(ctx.settings);
+  const now = fromMs(ctx.now);
+  const earliest = date === now.date ? Math.ceil((now.min + lead) / 15) * 15 : 0;
+  const out = [];
+  for (let m = openMin; m <= closeMin - 60; m += 15) if (m >= earliest) out.push(m);
+  return out;
+}
+
+const KINDS = [[1, true], [1, false], [2, true], [2, false]];
+const isKind = (b, f, w) => (b.floor || 1) === f && !!b.window === w;
+const freeAt = (b, range, ctx) => b.active !== false && !clashes(b.id, range, ctx.visits, ctx.now, ctx.settings, ctx.ignoreVisitIds || []).length;
+
+export function availByKind(date, startMin, ctx) {
+  const from = atMs(date, startMin), range = [from, from + holdMinutes(startMin, ctx.settings) * MIN];
+  const act = ctx.boxes.filter((b) => b.active !== false);
+  return KINDS.filter(([f, w]) => act.some((b) => isKind(b, f, w)))
+    .map(([f, w]) => ({ floor: f, window: w, left: act.filter((b) => isKind(b, f, w) && freeAt(b, range, ctx)).length }));
+}
+
+// Box trống "khít nhất": tổng khoảng trống trước + sau lượt mới nhỏ nhất; hoà → sort nhỏ nhất.
+// fallback: đúng loại → cùng cửa sổ/thường tầng khác → mọi box. exclude: box không được chọn.
+export function pickBox(date, startMin, durMin, want, ctx, fallback = false, exclude = []) {
+  const s = ctx.settings, { openMin, closeMin } = dayWindow(s);
+  const from = atMs(date, startMin), to = from + durMin * MIN, range = [from, to];
+  const lo = atMs(date, openMin), hi = atMs(date, closeMin);
+  const score = (b) => {
+    let before = from - lo, after = hi - to;
+    for (const v of ctx.visits) {
+      if (v.boxId !== b.id || (ctx.ignoreVisitIds || []).includes(v.id)) continue;
+      const r = holdRange(v, ctx.now, s);
+      if (!r) continue;
+      if (r[1] <= from) before = Math.min(before, from - r[1]);
+      if (r[0] >= to) after = Math.min(after, r[0] - to);
+    }
+    return before + after;
+  };
+  const tiers = [(b) => isKind(b, want.floor, !!want.window)];
+  if (fallback) tiers.push((b) => !!b.window === !!want.window, () => true);
+  for (const ok of tiers) {
+    const c = ctx.boxes.filter((b) => !exclude.includes(b.id) && ok(b) && freeAt(b, range, ctx))
+      .sort((a, b) => score(a) - score(b) || a.sort - b.sort);
+    if (c.length) return c[0].id;
+  }
+  return null;
+}
+
+// Box gợi ý cho khách vãng lai: đang trống, trống lâu nhất từ bây giờ
+export function suggestWalkIn(ctx) {
+  const s = ctx.settings, now = ctx.now, { date, min } = fromMs(now);
+  const closeMs = atMs(date, dayWindow(s).closeMin);
+  let best = null;
+  for (const b of [...ctx.boxes].sort((a, c) => a.sort - c.sort)) {
+    if (b.active === false) continue;
+    let until = closeMs, busy = false;
+    for (const v of ctx.visits) {
+      if (v.boxId !== b.id) continue;
+      if (v.status === 'ngoi') { busy = true; break; }
+      const r = holdRange(v, now, s);
+      if (!r) continue;
+      if (r[0] <= now && r[1] > now) { busy = true; break; }
+      if (r[0] > now) until = Math.min(until, r[0]);
+    }
+    if (busy || until <= now) continue;
+    if (!best || until > best.until) best = { boxId: b.id, until };
+  }
+  return best && { boxId: best.boxId, freeUntilMin: Math.round((best.until - atMs(date, 0)) / MIN) };
+}
+
+// Việc tự làm mỗi phút: nhả lượt đặt quá giờ; chuyển lượt sắp tới khỏi box còn khách / tạm ngừng
+export function autoActions(ctx) {
+  const s = ctx.settings, now = ctx.now, out = [];
+  const sitting = new Set(ctx.visits.filter((v) => v.status === 'ngoi').map((v) => v.boxId));
+  const off = new Set(ctx.boxes.filter((b) => b.active === false).map((b) => b.id));
+  for (const v of ctx.visits) {
+    if (v.status !== 'dat') continue;
+    const start = atMs(v.date, v.startMin);
+    if (now - start > s.lateMin * MIN) { out.push({ type: 'nha', visitId: v.id }); continue; }
+    if (start - now > (s.moveBeforeMin ?? 15) * MIN) continue;
+    if (!sitting.has(v.boxId) && !off.has(v.boxId)) continue;
+    const box = ctx.boxes.find((b) => b.id === v.boxId) || {};
+    const want = { floor: v.wantFloor ?? box.floor ?? 1, window: v.wantWindow ?? !!box.window };
+    const to = pickBox(v.date, v.startMin, v.durMin, want, { ...ctx, ignoreVisitIds: [v.id] }, true, [v.boxId, ...sitting]);
+    out.push(to ? { type: 'chuyen', visitId: v.id, toBoxId: to } : { type: 'ket', visitId: v.id });
+  }
+  return out;
 }

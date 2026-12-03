@@ -22,7 +22,7 @@ await t('cham_mep', () => eq(clashes('b1', [atMs(D, 720), atMs(D, 900)], [dat('v
 await t('giao_nhau', () => eq(clashes('b1', [atMs(D, 700), atMs(D, 900)], [dat('v1', 'b1', 540)], NOW, S).map((v) => v.id), ['v1']));
 await t('khac_box', () => eq(clashes('b2', [atMs(D, 700), atMs(D, 900)], [dat('v1', 'b1', 540)], NOW, S).length, 0));
 await t('huy_khong_giu', () => eq(clashes('b1', [atMs(D, 700), atMs(D, 900)], [{ ...dat('v1', 'b1', 540), status: 'huy' }], NOW, S).length, 0));
-await t('booking hợp lệ', () => eq(checkBooking(input(), ctx([])), { error: null, warn: null }));
+await t('booking hợp lệ', () => eq(checkBooking(input(), ctx([])), { error: null, warn: null, durMin: 180 }));
 await t('trung báo rõ', () => eq(checkBooking(input({ startMin: 720 }), ctx([dat('v1', 'b1', 600)])).error, 'Box 1 trùng với Lan, 10:00–13:00'));
 await t('sua_khong_trung', () => eq(checkBooking(input({ startMin: 600 }), ctx([dat('v1', 'b1', 600)], { ignoreVisitIds: ['v1'] })).error, null));
 await t('dat_vuong_ngoi', () => eq(checkBooking(input({ startMin: 660, boxIds: ['b1'] }), ctx([ngoi('v1', 'b1', 570)])).error, 'Box 1 đang có khách ngồi'));
@@ -31,10 +31,10 @@ await t('bat_buoc sdt', () => eq(checkBooking(input({ phone: '' }), ctx([])).err
 await t('so box', () => eq([checkBooking(input({ boxIds: [] }), ctx([])).error, checkBooking(input({ boxIds: ['b1', 'b2', 'b3', 'b4'] }), ctx([])).error], ['Chọn 1–3 box', 'Chọn 1–3 box']));
 await t('qua_7_ngay', () => eq([checkBooking(input({ date: '2026-11-26' }), ctx([])).error, checkBooking(input({ date: '2026-11-25' }), ctx([])).error], ['Chỉ đặt trước tối đa 7 ngày', null]));
 await t('qua_khu', () => eq(checkBooking(input({ startMin: 570 }), ctx([])).error, 'Giờ này đã qua'));
-await t('buoc_30', () => eq(checkBooking(input({ startMin: 845 }), ctx([])).error, 'Giờ phải theo bước 30 phút'));
-await t('ngoai_gio', () => eq(checkBooking(input({ startMin: 1260 }), ctx([])).error, 'Ngoài giờ mở cửa (08:00–23:00)'));
+await t('buoc_15', () => eq(checkBooking(input({ startMin: 845 }), ctx([])).error, 'Giờ phải theo bước 15 phút'));
+await t('ngoai_gio', () => eq(checkBooking(input({ startMin: 1335 }), ctx([])).error, 'Giờ đến phải từ 08:00 tới 22:00'));
 await t('box tam ngung', () => eq(checkBooking(input({ boxIds: ['b4'] }), ctx([], { boxes: boxes.map((b) => (b.id === 'b4' ? { ...b, active: false } : b)) })).error, 'Box 4 đang tạm ngừng'));
-await t('warn quá người', () => eq(checkBooking(input({ people: 4 }), ctx([])), { error: null, warn: '1 box chỉ chứa 3 người' }));
+await t('warn quá người', () => eq(checkBooking(input({ people: 4 }), ctx([])), { error: null, warn: '1 box chỉ chứa 3 người', durMin: 180 }));
 await t('vao_bi_chan', () => eq(checkCheckIn('b1', ctx([ngoi('v1', 'b1', 570)])).block, 'Box 1 đang có khách'));
 await t('vao_canh_bao', () => {
   const r = checkCheckIn('b1', ctx([dat('v1', 'b1', 720)]));
