@@ -1,10 +1,10 @@
 #!/bin/bash
 # Chạy một bài thử giao diện trên Chrome headless với dữ liệu chạy thử (không đụng gì thật).
-# Dùng: kiem_tra/chay_chrome.sh <flow> <role chu|nv> [phone|-] [now=2026-11-19T14:32]
+# Dùng: kiem_tra/chay_chrome.sh <flow> <role chu|nv|-> [phone|-] [now=2026-11-19T14:32] [hash=#/bang]
 # Bản thử dựng vào kiem_tra/.tam/<tên> (ghi đè mỗi lần, Git bỏ qua).
 set -u
 D="$(cd "$(dirname "$0")" && pwd)"
-FLOW="$1"; ROLE="${2:-nv}"; PHONE="${3:-}"; NOW="${4:-2026-11-19T14:32}"
+FLOW="$1"; ROLE="${2:-nv}"; PHONE="${3:-}"; NOW="${4:-2026-11-19T14:32}"; HASH="${5:-#/bang}"
 [ "$PHONE" = "-" ] && PHONE=""
 W="$D/.tam/$FLOW-$ROLE${PHONE:+-phone}"
 mkdir -p "$W"
@@ -14,7 +14,7 @@ python3 "$D/chen_test.py" "$W/index.html"
 PORT=$((8800 + RANDOM % 900)); OUT="$W/ketqua.json"; : > "$OUT"
 python3 "$D/may_chu.py" "$W" "$PORT" "$OUT" & SRV=$!
 PAGE=index.html; [ -n "$PHONE" ] && PAGE=test/phone.html
-URL="http://127.0.0.1:$PORT/$PAGE?auto=1&reset=1&role=$ROLE&script=$FLOW&now=$NOW#/bang"
+URL="http://127.0.0.1:$PORT/$PAGE?auto=1&reset=1&role=$ROLE&script=$FLOW&now=$NOW$HASH"
 PROFILE="$(mktemp -d "${TMPDIR:-/tmp}/lela_chrome.XXXXXX")"
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --disable-gpu --no-first-run \
   --no-default-browser-check --mute-audio --user-data-dir="$PROFILE" --window-size=1280,900 "$URL" >/dev/null 2>&1 & CHR=$!

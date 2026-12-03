@@ -70,6 +70,12 @@ function clockText() { return fmtMin(fromMs(clock.now()).min); }
 async function render() {
   if (cleanup) { try { cleanup(); } catch { /* bỏ qua */ } cleanup = null; }
   closeSheets();
+  // Trang khách tự đặt: không cần đăng nhập, không có thanh / tab nhân viên
+  if ((location.hash || '').split('?')[0] === '#/dat') {
+    try { const m = await import('./pages/dat.js'); cleanup = (await m.mount(root, store)) || null; }
+    catch (e) { root.innerHTML = str(html`<p class="err">Không mở được trang: ${e.message}</p>`); console.error(e); }
+    return;
+  }
   if (!me) return showLogin();
   let { path, params } = parseHash();
   const allowed = (p) => !p.roles || p.roles.includes(me.role);
