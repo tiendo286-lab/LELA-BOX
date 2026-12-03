@@ -2,7 +2,8 @@
 // Box 2: 3 người ngồi 2g10 (chưa gọi gì) · Box 3: 2 người ngồi 2g52.
 export default async function (h) {
   const lastPrint = () => (window.__lelaPrints || []).slice(-1)[0] || '';
-  const tile = (id) => h.$(`.tile[data-box="${id}"]`);
+  // Thanh khách đang ngồi của box trên bảng theo giờ
+  const tile = (id) => h.$(['sit', 'warn', 'over'].map((k) => `.lane[data-box="${id}"] .bar.k-${k}`).join(', '));
   const role = h.q.get('role');
   await h.go('#/bang');
 
@@ -56,7 +57,7 @@ export default async function (h) {
   h.check(h.$$('.sheet .oline').length === 3, 'xoá combo chưa gửi không cần PIN');
 
   await h.click('.sheet [data-act="close"]');
-  h.check(tile('b2').textContent.includes('115.000đ'), 'ô Box 2 hiện tạm tính 115.000đ');
+  h.check(tile('b2')?.textContent.includes('115.000đ'), 'thanh Box 2 hiện tạm tính 115.000đ');
 
   // Thanh toán từ khung box
   await h.click(tile('b2'));
@@ -67,6 +68,6 @@ export default async function (h) {
   h.check(h.$('#pay-change') && h.$('#pay-change').textContent.includes('49.000đ'), 'tiền thối 49.000đ');
   await h.click('.sheet [data-act="pay-ok"]');
   h.check(lastPrint().includes('TỔNG') && lastPrint().includes('101.000đ'), 'in hoá đơn');
-  h.check(tile('b2').classList.contains('k-trong'), 'Box 2 trống lại sau khi thu');
+  h.check(!tile('b2') && !!h.$('.lane[data-box="b2"] .bar.k-done'), 'Box 2 trống lại sau khi thu (thanh xám đã về)');
   h.noOverflow(); h.strange();
 }

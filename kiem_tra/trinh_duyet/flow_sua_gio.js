@@ -7,19 +7,22 @@ export default async function (h) {
   // I2: đang ở tab Lịch vẫn thấy nhắc, bấm nhắc thì mở đúng box
   await h.go('#/lich');
   h.check(h.$$('.nhac-item').length >= 1, 'tab Lịch vẫn có dải nhắc việc');
-  await h.click('.nhac-item[data-key^="tre:"] [data-open]');
+  await h.click('.nhac-item[data-key^="tu_nha:"] [data-open]');
   h.check(location.hash.startsWith('#/bang') && h.$('.sheet h2') && h.$('.sheet h2').textContent.includes('Box 7'), 'bấm nhắc → sang Bảng box, mở Box 7');
   await h.click('.sheet [data-act="close"]');
 
   // C1: khách vào 14:32 ngày 19/11, quên bấm về, 09:00 sáng 20/11 mới bấm
-  await h.click('.tile[data-box="b10"]');
+  // Bấm chỗ trống của dòng Box 10 ở giờ hiện tại (14:32) → khung khách vãng lai
+  const lane = await h.waitFor('.lane[data-box="b10"]'), r = lane.getBoundingClientRect();
+  lane.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + r.width * (875 - 480) / 900, clientY: r.top + r.height / 2 }));
+  await h.settle();
   await h.fill('.sheet input[name="name"]', 'Quên Về');
   await h.fill('.sheet input[name="phone"]', '0977 000 111');
-  await h.clickText('Khách vào ngay', '.sheet button');
+  await h.clickText('Khách vào', '.sheet button');
   clock.set(time.atMs('2026-11-20', 540));
   await h.go('#/khach'); await h.go('#/bang');
   h.check(h.$$('.nhac-item').some((e) => e.textContent.includes('Box 10 chưa bấm Khách về')), 'nhắc "Box 10 chưa bấm Khách về"');
-  await h.click('.tile[data-box="b10"]');
+  await h.click('.lane[data-box="b10"] .bar');
   await h.clickText('Thanh toán & khách về', '.sheet button');
   h.check(h.$('#pay-out') && h.$('#pay-out').value === '23:00', 'giờ ra mặc định = giờ đóng cửa ngày khách vào (23:00)');
   h.check(h.has('Ngồi thêm 6 giờ × 20.000đ (ngồi 8g28)') && h.has('120.000đ'), 'xem trước đúng: ngồi 8g28 → thêm 6 giờ = 120.000đ');

@@ -4,6 +4,7 @@ flow_khung chu phone
 flow_bang nv
 flow_bang nv phone
 flow_bang chu
+flow_bang chu phone
 flow_lich nv
 flow_lich nv phone
 flow_khach_bc chu

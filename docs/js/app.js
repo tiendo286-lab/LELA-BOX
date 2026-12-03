@@ -10,7 +10,7 @@ clock.fromQuery(location.search);
 
 const PAGES = {
   '#/bang': { title: 'Bảng box', load: () => import('./pages/bang.js') },
-  '#/lich': { title: 'Lịch', load: () => import('./pages/lich.js') },
+  '#/lich': { title: 'Lịch', load: () => import('./pages/lich.js'), hidden: true },   // bảng theo giờ thay thế; giữ trang để tra
   '#/khach': { title: 'Khách', load: () => import('./pages/khach.js') },
   '#/hoa-don': { title: 'Hoá đơn', load: () => import('./pages/hoa_don.js') },
   '#/kho': { title: 'Kho', load: () => import('./pages/kho.js') },
@@ -85,7 +85,7 @@ async function render() {
     <header class="topbar"><span class="brand">Lela Box</span><span class="clock" id="clock">${clockText()}</span>
       <span class="who">${me.name}</span><button type="button" id="logout">Đăng xuất</button></header>
     ${store.volatile ? html`<div class="volatile">Dữ liệu chạy thử sẽ mất khi tải lại trang (trình duyệt chặn lưu).</div>` : ''}
-    <nav class="tabs">${Object.entries(PAGES).filter(([, p]) => allowed(p))
+    <nav class="tabs">${Object.entries(PAGES).filter(([, p]) => allowed(p) && !p.hidden)
       .map(([h, p]) => html`<a href="${h}" class="${h === path ? 'on' : ''}">${p.title}</a>`)}</nav>
     <div id="nhac-app" class="nhac-wrap"></div>
     <main id="page"><p class="loading">Đang tải…</p></main>`);
@@ -109,8 +109,8 @@ async function pollReminders() {
   try {
     const now = clock.now();
     const snap = await store.snapshot(fromMs(now).date);
-    const live = snap.visits.filter((v) => v.status === 'dat' || v.status === 'ngoi');
-    mountReminders(el, reminders(live, snap.boxes, snap.customers, now, snap.settings, snap.orderStats), (boxId) => go('#/bang?box=' + boxId));
+    const vs = snap.visits.filter((v) => v.status === 'dat' || v.status === 'ngoi' || v.status === 'vang');
+    mountReminders(el, reminders(vs, snap.boxes, snap.customers, now, snap.settings, snap.orderStats, snap.auto), (boxId) => boxId && go('#/bang?box=' + boxId));
   } catch (e) { /* lần sau thử lại */ }
 }
 setInterval(pollReminders, 30000);

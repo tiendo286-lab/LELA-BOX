@@ -1,53 +1,82 @@
-// Bảng box lúc 14:32 với dữ liệu mẫu:
-// Box 2 ngồi 2g10 · Box 3 ngồi 2g52 (sắp hết) · Box 6 ngồi 3g20 (quá giờ) · Box 7 đặt 14:00 (trễ 32') · Box 4+5 đặt 16:30
+// Bảng box theo giờ lúc 14:32 với dữ liệu mẫu:
+// Box 2 ngồi 2g10 · Box 3 ngồi 2g52 (còn 8 phút) · Box 6 ngồi 3g20 (quá giờ) · Box 7 đặt 14:00 (trễ 32' → web tự nhả) · Box 4+5 đặt 16:30
+const OPEN = 480, CLOSE = 1380, NOW = 872;
 export default async function (h) {
   await h.go('#/bang');
-  const tile = (id) => h.$(`.tile[data-box="${id}"]`);
-  h.check(h.$$('.tile').length === 12, 'có 12 ô box');
-  h.check(h.has('Trống 9') && h.has('Đang ngồi 3') && h.has('Sắp đặt 3'), 'tóm tắt Trống 9 · Đang ngồi 3 · Sắp đặt 3');
-  h.check(tile('b2').classList.contains('k-ngoi') && tile('b2').textContent.includes('2g10'), 'Box 2 xanh, 2g10');
-  h.check(tile('b3').classList.contains('k-sap_het'), 'Box 3 vàng (sắp hết 3 giờ)');
-  h.check(tile('b6').classList.contains('k-qua_gio') && tile('b6').textContent.includes('+1 giờ'), 'Box 6 đỏ, +1 giờ');
-  h.check(tile('b4').textContent.includes('đặt 16:30'), 'Box 4 ghi đặt 16:30');
-  h.check(h.has('Box 7: Khách mẫu 1 (0900 000 001) trễ 32 phút'), 'nhắc khách trễ');
-  h.check(h.has('Box 3 hết 3 giờ lúc 14:40'), 'nhắc sắp hết 3 giờ');
-  h.check((window.__lelaBeeps || 0) >= 1, 'có kêu chuông khi có nhắc mới');
+  await h.waitFor('.lane[data-box]');
+  const lane = (id) => h.$(`.lane[data-box="${id}"]`);
+  const bar = (id, k) => h.$(`.lane[data-box="${id}"] .bar.k-${k}`);
+  // Bấm vào chỗ trống của một dòng ở phút m
+  const clickAt = async (id, m) => {
+    const el = lane(id), r = el.getBoundingClientRect();
+    const x = r.left + r.width * (m - OPEN) / (CLOSE - OPEN);
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: r.top + r.height / 2 }));
+    await h.settle();
+  };
 
-  // Khách vãng lai vào box trống
-  await h.click(tile('b1'));
+  h.check(h.$$('.lane[data-box]').length === 12, 'có 12 dòng box');
+  h.check(h.has('Tầng 1') && h.has('Tầng 2'), 'chia Tầng 1 / Tầng 2');
+  h.check(h.has('3 box có khách · 9 trống'), 'tóm tắt 3 box có khách · 9 trống');
+  h.check(!h.$('nav.tabs a[href="#/lich"]'), 'bỏ tab Lịch khỏi menu');
+  h.check(!!bar('b2', 'sit') && !!bar('b2', 'left'), 'Box 2 xanh + nét đứt phần còn lại');
+  h.check(!!bar('b3', 'warn'), 'Box 3 cam (còn 8 phút)');
+  h.check(!!bar('b6', 'over'), 'Box 6 đỏ quá giờ');
+  h.check(bar('b4', 'book')?.textContent.includes('Khách mẫu'), 'Box 4 thanh đặt có tên khách');
+  h.check(!!bar('b7', 'gone'), 'Box 7 tự nhả → thanh gạch');
+  h.check(h.has('Box 7 tự nhả lúc 14:32'), 'nhắc tự nhả');
+  h.check(!!h.$('.now-line'), 'có vạch bây giờ');
+  h.check(!!h.$('.bar.k-hint'), 'có thanh gợi ý vàng');
+
+  // Khách vãng lai: nút gợi ý
+  const sug = h.$('#btn-walk');
+  h.check(sug && sug.textContent.includes('Khách vãng lai → Box 1'), 'gợi ý Box 1 (trống lâu nhất, số nhỏ nhất)');
+  await h.click('#btn-walk');
+  h.check(h.$('.sheet')?.textContent.includes('Box 1'), 'khung khách vãng lai có sẵn Box 1');
   await h.fill('.sheet select[name="people"]', '2');
-  await h.clickText('Khách vào ngay', '.sheet button');
-  h.check(tile('b1').classList.contains('k-ngoi') && tile('b1').textContent.includes('0g00'), 'Box 1 có khách, 0g00');
+  await h.clickText('Khách vào', '.sheet button');
+  h.check(!!bar('b1', 'sit'), 'Box 1 có thanh xanh mới');
+  h.check(!h.$('#btn-walk').textContent.includes('Box 1'), 'gợi ý đổi sang box khác');
 
-  // Box có khách đặt 16:30: cảnh báo nhưng vẫn cho vào
-  await h.click(tile('b4'));
-  h.check(h.has('Box 4 có khách đặt 16:30 — chỉ ngồi được 1g58'), 'cảnh báo vướng lượt đặt');
-  await h.clickText('Khách vào ngay', '.sheet button');
-  h.check(tile('b4').classList.contains('k-ngoi'), 'vẫn cho khách vào Box 4');
+  // Bấm chỗ trống giờ hiện tại ở box có lượt đặt sau: cảnh báo nhưng vẫn cho vào
+  await clickAt('b4', NOW + 3);
+  h.check(h.$('.sheet')?.textContent.includes('có khách đặt 16:30'), 'cảnh báo Box 4 có khách đặt 16:30');
+  await h.clickText('Khách vào', '.sheet button');
+  h.check(!!bar('b4', 'sit'), 'vẫn cho khách vào Box 4');
+
+  // Bấm chỗ trống giờ sau → phiếu đặt sẵn box + giờ (làm tròn 15 phút)
+  await clickAt('b9', 1145);
+  await h.waitFor('.sheet #f-phieu');
+  h.check(h.$('.sheet select[name="start"]')?.value === '1140' && h.$('.sheet input[name="box"][value="b9"]')?.checked, 'phiếu đặt sẵn Box 9, 19:00');
+  await h.click('.sheet [data-act="close"]');
+
+  // Bấm thanh đặt → khung lượt, Khách vào
+  await h.click(bar('b5', 'book'));
+  h.check(h.$('.sheet')?.textContent.includes('Khách mẫu'), 'khung lượt đặt có tên khách');
+  await h.clickText('Khách vào', '.sheet button');
+  h.check(!!bar('b5', 'sit'), 'khách đặt Box 5 đã vào');
+
+  // Đổi box
+  await h.click(bar('b5', 'sit'));
+  await h.clickText('Đổi box', '.sheet button');
+  await h.click('.sheet [data-move="b8"]');
+  h.check(!!bar('b8', 'sit') && !bar('b5', 'sit'), 'đổi khách từ Box 5 sang Box 8');
 
   // Khách về ở box quá giờ
-  await h.click(tile('b6'));
+  await h.click(bar('b6', 'over'));
   await h.clickText('Thanh toán & khách về', '.sheet button');
-  h.check(h.has('Ngồi thêm 1 giờ × 20.000đ (ngồi 3g20)'), 'hiện giờ ngồi và tiền ngồi thêm');
   await h.click('.sheet [data-act="all-cash"]');
   await h.click('.sheet [data-act="pay-ok"]');
-  h.check(tile('b6').classList.contains('k-trong'), 'Box 6 trống lại');
+  h.check(!bar('b6', 'over') && !!bar('b6', 'done'), 'Box 6 về → thanh xám');
 
   // Đã xem nhắc
   const before = h.$$('.nhac-item').length;
-  await h.click('.nhac-item[data-key^="tre:"] [data-act="seen"]');
-  h.check(!h.$('.nhac-item[data-key^="tre:"]') && h.$$('.nhac-item').length === before - 1, 'Đã xem ẩn nhắc');
+  await h.click('.nhac-item[data-key^="tu_nha:"] [data-act="seen"]');
+  h.check(!h.$('.nhac-item[data-key^="tu_nha:"]') && h.$$('.nhac-item').length === before - 1, 'Đã xem ẩn nhắc');
 
-  // Khách đặt trước đến
-  await h.click(tile('b7'));
-  await h.clickText('Khách vào', '.sheet button');
-  h.check(tile('b7').classList.contains('k-ngoi'), 'khách đặt Box 7 đã vào');
-
-  // Đổi box
-  await h.click(tile('b7'));
-  await h.clickText('Đổi box', '.sheet button');
-  await h.click('.sheet [data-move="b8"]');
-  h.check(tile('b8').classList.contains('k-ngoi') && tile('b7').classList.contains('k-trong'), 'đổi khách từ Box 7 sang Box 8');
-
+  // Xem ngày mai: không có vạch bây giờ, không có gợi ý
+  await h.click('[data-date="2026-11-20"]');
+  h.check(!h.$('.now-line') && !h.$('.bar.k-hint'), 'ngày khác: không vạch bây giờ, không gợi ý');
+  const sc = h.$('.grid-scroll');
+  if (innerWidth <= 500) h.check(sc && sc.scrollWidth > sc.clientWidth, 'điện thoại: lưới cuộn ngang trong khung');
   h.noOverflow(); h.strange();
 }

@@ -39,4 +39,23 @@ await t('mới 9 phút → chưa nhắc', () => eq(chuaGoi({ v1: { total: 0, hav
 await t('gọi chưa đủ → nhắc số món', () => eq(chuaGoi({ v1: { total: 35000, have: 1, need: 3, firstAt: at(602) } }, at(615)), ['Box 1 mới gọi 1/3 món']));
 await t('đủ món → không nhắc; không có số liệu phiếu → không nhắc', () => eq([chuaGoi({ v1: { total: 1, have: 2, need: 2 } }, at(700)), chuaGoi(undefined, at(700))], [[], []]));
 
+// ===== Nhắc việc web tự làm (đặt chỗ 03/12) =====
+const sys = (minAt, action, detail = '') => [{ at: at(minAt), by: 'Hệ thống', action, detail }];
+const vang = (id, box, startMin, log) => ({ ...dat(id, box, startMin), status: 'vang', log });
+await t('tự nhả trong 60 phút → nhắc', () => eq(reminders([vang('v9', 'b7', 852, sys(867, 'Tự nhả: quá 15 phút chưa đến'))], boxes, customers, at(872), S)[0],
+  { key: 'tu_nha:v9', kind: 'tu_nha', boxId: 'b7', visitId: 'v9', text: 'Box 7 tự nhả lúc 14:27 — Lan đặt 14:12 không đến' }));
+await t('tự nhả quá 60 phút → thôi nhắc', () => eq(kinds([vang('v9', 'b7', 700, sys(715, 'Tự nhả: quá 15 phút chưa đến'))], at(872)), []));
+await t('nhân viên bấm Không đến → không nhắc tự nhả', () => eq(kinds([vang('v9', 'b7', 852, [{ at: at(868), by: 'Ngọc', action: 'Không đến' }])], at(872)), []));
+await t('tự chuyển box → nhắc', () => {
+  const v = { ...dat('v8', 'b5', 900), log: sys(870, 'Tự chuyển từ Box 3 vì còn khách', 'Box 3 → Box 5') };
+  eq(reminders([v], boxes, customers, at(872), S).map((r) => [r.key, r.text]), [['tu_chuyen:v8', 'Lan đặt 15:00: tự chuyển Box 3 → Box 5']]);
+});
+await t('không chuyển được → nhắc đầu tiên', () => {
+  const vs = [ngoi('v1', 'b5', 700), dat('v2', 'b5', 885), dat('v3', 'b7', 600)];
+  const r = reminders(vs, boxes, customers, at(872), S, null, { ket: ['v2'], onlinePaused: false });
+  eq([r[0].kind, r[0].text], ['khong_chuyen', 'Box 5: Lan hẹn 14:45, box còn khách mà hết box trống để chuyển']);
+});
+await t('đặt online tạm dừng → nhắc', () => eq(reminders([], boxes, customers, at(872), S, null, { ket: [], onlinePaused: true }),
+  [{ key: 'online_dung:2026-11-19', kind: 'online_dung', boxId: null, visitId: null, text: 'Đặt online đang tạm dừng: quá 10 lượt trong 10 phút, khách cần nhắn quán' }]));
+
 done();

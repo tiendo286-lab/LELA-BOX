@@ -41,10 +41,13 @@ export function summary(states) {
   };
 }
 
-const ORDER = ['tre', 'sap_luot', 'qua_gio', 'sap_het', 'quen_ve', 'chua_goi'];
+const ORDER = ['khong_chuyen', 'tre', 'sap_luot', 'qua_gio', 'sap_het', 'tu_nha', 'tu_chuyen', 'online_dung', 'quen_ve', 'chua_goi'];
+const RECENT = 60 * MIN;   // việc web tự làm: nhắc trong 60 phút
 
 // orderStats (không bắt buộc): {visitId: {have, need}} từ snapshot → nhắc box chưa gọi đủ món
-export function reminders(visits, boxes, customers, now, s, orderStats = null) {
+// auto (không bắt buộc): snapshot.auto = {ket: [visitId không chuyển được], onlinePaused}
+// visits có thể gồm cả lượt đã nhả (vang) để nhắc "tự nhả" (đọc nhật ký "Hệ thống").
+export function reminders(visits, boxes, customers, now, s, orderStats = null, auto = null) {
   const bn = (id) => (boxes.find((b) => b.id === id) || { name: id }).name;
   const cu = (id) => (customers || []).find((c) => c.id === id) || { name: 'Khách', phone: '' };
   const today = fromMs(now).date;
@@ -53,7 +56,23 @@ export function reminders(visits, boxes, customers, now, s, orderStats = null) {
   const out = [];
   const add = (kind, v, text) => out.push({ key: `${kind}:${v.id}`, kind, boxId: v.boxId, visitId: v.id, text });
 
+  const sysLog = (v, re) => (v.log || []).filter((l) => l.by === 'Hệ thống' && re.test(l.action || '') && now - l.at >= 0 && now - l.at <= RECENT).pop();
+  for (const id of (auto && auto.ket) || []) {
+    const v = visits.find((x) => x.id === id);
+    if (v) add('khong_chuyen', v, `${bn(v.boxId)}: ${cu(v.customerId).name} hẹn ${fmtMin(v.startMin)}, box còn khách mà hết box trống để chuyển`);
+  }
+  if (auto && auto.onlinePaused) out.push({ key: `online_dung:${today}`, kind: 'online_dung', boxId: null, visitId: null, text: 'Đặt online đang tạm dừng: quá 10 lượt trong 10 phút, khách cần nhắn quán' });
+
   for (const v of visits) {
+    if (v.status === 'vang') {
+      const l = sysLog(v, /^Tự nhả/);
+      if (l) add('tu_nha', v, `${bn(v.boxId)} tự nhả lúc ${fmtMin(fromMs(l.at).min)} — ${cu(v.customerId).name} đặt ${fmtMin(v.startMin)} không đến`);
+      continue;
+    }
+    if (v.status === 'dat') {
+      const l = sysLog(v, /^Tự chuyển/);
+      if (l) add('tu_chuyen', v, `${cu(v.customerId).name} đặt ${fmtMin(v.startMin)}: tự chuyển ${l.detail || bn(v.boxId)}`);
+    }
     if (v.status === 'dat' && v.date === today) {
       const late = Math.floor((now - atMs(v.date, v.startMin)) / MIN);
       if (late > s.lateMin) { const c = cu(v.customerId); add('tre', v, `${bn(v.boxId)}: ${c.name}${c.phone ? ` (${fmtPhone(c.phone)})` : ''} trễ ${late} phút`); }

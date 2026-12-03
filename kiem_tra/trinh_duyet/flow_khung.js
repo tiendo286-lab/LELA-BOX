@@ -5,7 +5,7 @@ export default async function (h) {
   h.check(h.has('Lela Box'), 'có tên Lela Box');
   const tabs = h.$$('nav.tabs a').map((a) => a.textContent.trim());
   h.note('tab: ' + tabs.join(' | '));
-  h.check(tabs.includes('Bảng box') && tabs.includes('Lịch') && tabs.includes('Khách'), 'có tab Bảng box, Lịch, Khách');
+  h.check(tabs.includes('Bảng box') && tabs.includes('Khách') && !tabs.includes('Lịch'), 'có tab Bảng box, Khách; không còn tab Lịch (bảng theo giờ thay thế)');
   if (role === 'nv') {
     h.check(!tabs.includes('Cài đặt') && !tabs.includes('Báo cáo'), 'Nhân viên không thấy Cài đặt / Báo cáo');
     await h.go('#/cai-dat');
