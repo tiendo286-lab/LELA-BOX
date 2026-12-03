@@ -3,6 +3,7 @@ import { html, str, $, on } from '../ui.js';
 import { fmtMin, fmtDay, fromMs, addDays, fmtDur } from '../time.js';
 import { dailyCounts, peakGrid, extraList, revenueDaily, itemSales, extraMoney, discountSummary } from '../report.js';
 import { fmtMoney } from '../money.js';
+import { FEATURES } from '../features.js';
 
 const KIND = { huy_mon: 'Huỷ món đã gửi', giam_tay: 'Giảm tay', thu_0d: 'Thu phiếu 0đ', huy_hoa_don: 'Huỷ hoá đơn' };
 
@@ -36,11 +37,11 @@ export default async function render(root, ctx) {
     const peak = peakGrid(vs, from, to, s);
     const ex = extraList(vs, from, to, s);
     const sum = daily.reduce((a, d) => ({ dat: a.dat + d.datTruoc, vl: a.vl + d.vangLai, kd: a.kd + d.khongDen }), { dat: 0, vl: 0, kd: 0 });
-    const shade = (v) => `background:rgba(122,74,43,${Math.min(1, v / nBoxes).toFixed(2)});color:${v / nBoxes > 0.55 ? '#fff' : 'inherit'}`;
+    const shade = (v) => `background:rgba(31,90,69,${Math.min(1, v / nBoxes).toFixed(2)});color:${v / nBoxes > 0.55 ? '#fff' : 'inherit'}`;
     const byOut = (v) => ((v.log || []).filter((l) => l.action === 'Khách về').pop() || {}).by || '';
     const when = (ms) => `${fmtDay(fromMs(ms).date)} ${fmtMin(fromMs(ms).min)}`;
     $('#rep', root).innerHTML = str(html`
-      <section class="card"><h2>Doanh thu</h2>
+      ${FEATURES.ban ? html`<section class="card"><h2>Doanh thu</h2>
         <p class="big">Tổng: ${fmtMoney(revSum.total)}</p>
         <p class="small muted">${revSum.n} hoá đơn · tiền mặt ${fmtMoney(revSum.cash)} · chuyển khoản ${fmtMoney(revSum.tr)}${revSum.voids ? ` · huỷ ${fmtMoney(revSum.voids)}` : ''}</p>
         <div class="scroll-x"><table class="tbl t-revenue"><thead><tr><th>Ngày</th><th>Hoá đơn</th><th>Tiền mặt</th><th>Chuyển khoản</th><th>Huỷ</th><th>Tổng</th></tr></thead>
@@ -54,7 +55,7 @@ export default async function render(root, ctx) {
       <section class="card"><h2>Giảm giá / huỷ cần quản lý duyệt</h2>
         ${approvals.length ? html`<div class="scroll-x"><table class="tbl t-voids"><thead><tr><th>Lúc</th><th>Việc</th><th>Số tiền</th><th>Lý do</th><th>Người làm</th><th>Người duyệt</th></tr></thead>
         <tbody>${approvals.slice().reverse().map((a) => html`<tr><td>${when(a.at)}</td><td>${KIND[a.kind] || a.kind}${a.item ? ` · ${a.item}` : ''}</td><td>${a.amount != null ? fmtMoney(a.amount) : a.pct ? `${a.pct}%` : ''}</td><td>${a.reason}</td><td>${a.askedBy}</td><td>${a.approvedBy}</td></tr>`)}</tbody></table></div>` : html`<p class="muted">Không có.</p>`}
-      </section>
+      </section>` : ''}
       <section class="card"><h2>Lượt khách mỗi ngày</h2>
         <p class="small muted">Tổng: ${sum.dat} đặt trước · ${sum.vl} vãng lai · ${sum.kd} không đến</p>
         <div class="scroll-x"><table class="tbl t-daily"><thead><tr><th>Ngày</th><th>Đặt trước</th><th>Vãng lai</th><th>Không đến</th><th>Huỷ</th><th>Giờ ngồi</th></tr></thead>

@@ -10,6 +10,7 @@ import { openOrder } from './goi_mon.js';
 import { openPay } from './thanh_toan.js';
 import { openBooking } from './phieu.js';
 import { fmtMoney } from '../money.js';
+import { FEATURES } from '../features.js';
 
 const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const LEGEND = [['sit', 'Đang ngồi'], ['left', 'Còn trong 3 giờ miễn phí'], ['warn', 'Sắp hết 3 giờ'], ['over', 'Quá giờ'], ['book', 'Đã đặt (giữ box)'], ['done', 'Đã về / tự nhả'], ['hint', 'Gợi ý cho khách vãng lai']];
@@ -53,7 +54,7 @@ export default async function render(root, ctx) {
     const label = (v) => `${who(v)} · ${chanOf(v)}`;
     const visits = isToday ? snap.visits : snap.visits.filter((v) => v.status !== 'ngoi');
     const floors = [1, 2].map((f) => ({ f, rows: snap.boxes.filter((b) => (Number(b.floor) === 2 ? 2 : 1) === f) })).filter((x) => x.rows.length);
-    const money = (b) => { const os = snap.orderStats && snap.orderStats[b.visitId]; return (b.kind === 'sit' || b.kind === 'warn') && os && os.total ? `${b.text} · ${fmtMoney(os.total)}` : b.text; };
+    const money = (b) => { const os = FEATURES.ban && snap.orderStats && snap.orderStats[b.visitId]; return (b.kind === 'sit' || b.kind === 'warn') && os && os.total ? `${b.text} · ${fmtMoney(os.total)}` : b.text; };
     const bar = (b) => html`<button type="button" class="bar k-${b.kind}" data-visit="${b.visitId}" style="${`left:${pct(b.fromMin)};width:${wid(b.fromMin, b.toMin)}`}" title="${money(b)}">${money(b)}</button>`;
     $('#tl', root).innerHTML = str(html`
       <div class="tl-row tl-head"><div class="tl-name">Box</div><div class="tl-axis">${ax.ticks.map((m, i) => html`<span class="tick ${i % 2 ? 'odd' : ''} ${i === 0 ? 'first' : i === ax.ticks.length - 1 ? 'last' : ''}" style="${`left:${pct(m)}`}">${fmtMin(m)}</span>`)}</div></div>
@@ -160,11 +161,17 @@ export default async function render(root, ctx) {
       <p><b>${who(v)}</b>${c && c.phone ? html` · <a href="tel:${c.phone}">${fmtPhone(c.phone)}</a>` : ''} · ${v.people} người<br>
       <span class="muted small">Vào lúc ${fmtMin(fromMs(v.inAt).min)} · hết ${s.freeMin / 60} giờ miễn phí lúc ${fmtMin(fromMs(v.inAt + s.freeMin * 60000).min)}</span></p>
       ${next ? html`<p class="warntext">⚠ ${fmtMin(next.startMin)} có khách đặt box này (${who(next)})</p>` : ''}
-      <div id="step" class="actions"><button class="primary" data-act="order">Gọi món</button><button data-act="pay">Thanh toán & khách về</button><button data-act="move">Đổi box</button><button data-act="edit">Sửa giờ vào</button></div>
+      <div id="step" class="actions">${FEATURES.ban ? html`<button class="primary" data-act="order">Gọi món</button><button data-act="pay">Thanh toán & khách về</button>` : html`<button class="primary" data-act="out">Khách về</button>`}<button data-act="move">Đổi box</button><button data-act="edit">Sửa giờ vào</button></div>
       ${logHtml(v)}`);
     const el = sh.el, step = $('#step', el);
     on(el, 'click', '[data-act="order"]', () => { sh.close(); openOrder(ctx, v, b.name, draw, () => openPay(ctx, v.id, draw)); });
     on(el, 'click', '[data-act="pay"]', () => { sh.close(); openPay(ctx, v.id, draw); });
+    // Không tính tiền: Khách về chỉ ghi giờ ra (hỏi lại một lần)
+    on(el, 'click', '[data-act="out"]', () => {
+      step.innerHTML = str(html`<p>Khách về lúc ${fmtMin(fromMs(ctx.now()).min)} · đã ngồi ${fmtDur(Math.floor((ctx.now() - v.inAt) / 60000))}</p>
+        <div class="actions"><button class="primary" data-act="out-ok">Xác nhận khách về</button><button data-act="close">Thôi</button></div>`);
+    });
+    on(el, 'click', '[data-act="out-ok"]', async () => { sh.close(); await act(() => store.checkOut(v.id), `${b.name}: khách đã về`); });
     on(el, 'click', '[data-act="move"]', () => {
       const alts = checkCheckIn(b.id, cctx(), v.id).alternatives;
       const free = live0.boxes.filter((x) => x.active !== false && x.id !== b.id && !liveOf(live0).some((y) => y.boxId === x.id && y.status === 'ngoi'));

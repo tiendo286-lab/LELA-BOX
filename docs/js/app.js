@@ -5,6 +5,7 @@ import { fmtMin, fromMs } from './time.js';
 import { reminders } from './board.js';
 import { mountReminders } from './pages/nhac.js';
 import { html, str, $, on, toast, closeSheets } from './ui.js';
+import { FEATURES } from './features.js';
 
 clock.fromQuery(location.search);
 
@@ -12,8 +13,8 @@ const PAGES = {
   '#/bang': { title: 'Bảng box', load: () => import('./pages/bang.js') },
   '#/lich': { title: 'Lịch', load: () => import('./pages/lich.js'), hidden: true },   // bảng theo giờ thay thế; giữ trang để tra
   '#/khach': { title: 'Khách', load: () => import('./pages/khach.js') },
-  '#/hoa-don': { title: 'Hoá đơn', load: () => import('./pages/hoa_don.js') },
-  '#/kho': { title: 'Kho', load: () => import('./pages/kho.js') },
+  '#/hoa-don': { title: 'Hoá đơn', load: () => import('./pages/hoa_don.js'), ban: true },
+  '#/kho': { title: 'Kho', load: () => import('./pages/kho.js'), ban: true },
   '#/bao-cao': { title: 'Báo cáo', load: () => import('./pages/bao_cao.js'), roles: ['chu', 'ql'] },
   '#/cai-dat': { title: 'Cài đặt', load: () => import('./pages/cai_dat.js'), roles: ['chu', 'ql'] },
 };
@@ -78,7 +79,7 @@ async function render() {
   }
   if (!me) return showLogin();
   let { path, params } = parseHash();
-  const allowed = (p) => !p.roles || p.roles.includes(me.role);
+  const allowed = (p) => (!p.roles || p.roles.includes(me.role)) && (!p.ban || FEATURES.ban);
   if (!allowed(PAGES[path])) { location.replace('#/bang'); path = '#/bang'; }
   const settings = await store.getSettings();
   root.innerHTML = str(html`
@@ -110,7 +111,7 @@ async function pollReminders() {
     const now = clock.now();
     const snap = await store.snapshot(fromMs(now).date);
     const vs = snap.visits.filter((v) => v.status === 'dat' || v.status === 'ngoi' || v.status === 'vang');
-    mountReminders(el, reminders(vs, snap.boxes, snap.customers, now, snap.settings, snap.orderStats, snap.auto), (boxId) => boxId && go('#/bang?box=' + boxId));
+    mountReminders(el, reminders(vs, snap.boxes, snap.customers, now, snap.settings, FEATURES.ban ? snap.orderStats : null, snap.auto), (boxId) => boxId && go('#/bang?box=' + boxId));
   } catch (e) { /* lần sau thử lại */ }
 }
 setInterval(pollReminders, 30000);

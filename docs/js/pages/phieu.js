@@ -1,6 +1,6 @@
 // Phiếu đặt trước (tạo / sửa / huỷ) — dùng chung cho Lịch, Bảng box, Khách.
 import { html, str, $, openSheet, toast, showError } from '../ui.js';
-import { fmtMin, fmtDay, fromMs, addDays, slots, atMs } from '../time.js';
+import { fmtMin, fmtDay, fromMs, addDays, slots, atMs, dayWindow } from '../time.js';
 import { checkBooking, clashes, normPhone } from '../rules.js';
 
 const CHANNELS = [['tiktok', 'TikTok'], ['facebook', 'Facebook'], ['zalo', 'Zalo'], ['goi', 'Gọi điện'], ['truc_tiep', 'Trực tiếp']];
@@ -53,7 +53,7 @@ export async function openBooking(ctx, opts = {}) {
           <label><input type="radio" name="channel" value="${v}" ${v === f0.channel ? 'checked' : ''}><span>${t}</span></label>`)}</div>
         <div class="row">
           <label>Ngày<select name="date">${days.map((d) => html`<option value="${d}" ${d === f0.date ? 'selected' : ''}>${fmtDay(d)}</option>`)}</select></label>
-          <label>Giờ đến<select name="start">${slots(s).map((m) => html`<option value="${m}" ${m === f0.startMin ? 'selected' : ''}>${fmtMin(m)}</option>`)}</select></label>
+          <label>Giờ đến<select name="start">${slots(s, 15).filter((m) => m <= dayWindow(s).closeMin - 60).map((m) => html`<option value="${m}" ${m === f0.startMin ? 'selected' : ''}>${fmtMin(m)}</option>`)}</select></label>
           <label>Giữ box<select name="dur">${durs.map((m) => html`<option value="${m}" ${m === f0.durMin ? 'selected' : ''}>${dl(m)}</option>`)}</select></label>
           <label>Số người<input name="people" type="number" min="1" max="${s.perBox * 3}" value="${f0.people}"></label>
         </div>

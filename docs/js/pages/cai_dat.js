@@ -1,6 +1,7 @@
-// Cài đặt (chỉ Chủ): giờ mở cửa + quy định, danh sách box, nhân viên
+// Cài đặt (chỉ Chủ): khách tự đặt qua link, giờ mở cửa + quy định, danh sách box (tầng / cửa sổ), nhân viên
 import { html, str, $, on, toast, showError } from '../ui.js';
 import { mountSales, pinSection, bindPin } from './cai_dat_ban.js';
+import { FEATURES } from '../features.js';
 
 const HOURS = [60, 90, 120, 150, 180, 210, 240, 300, 360];
 const hLabel = (m) => (m % 60 ? `${Math.floor(m / 60)} giờ ${m % 60}` : `${m / 60} giờ`);
@@ -20,6 +21,16 @@ export default async function render(root, ctx) {
 
   root.innerHTML = str(html`
     <h1>Cài đặt</h1>
+    <section class="card" id="sec-online"><h2>Khách tự đặt qua link</h2>
+      <label class="switch-row"><input type="checkbox" id="set-online" ${s.onlineOn !== false ? 'checked' : ''}>
+        <span><b>Cho khách tự đặt box qua link</b><br><span class="muted small">Tắt thì trang đặt báo "Hiện quán nhận đặt qua tin nhắn".</span></span></label>
+      <label>Link trang đặt box (gắn vào TikTok)<div class="link-row"><input id="dat-link" readonly value="${location.origin + location.pathname + '#/dat'}"><button type="button" data-act="copy-link">Chép link</button></div></label>
+      <div class="row">
+        <label>Hotline của quán (hiện ở màn đặt thành công)<input id="set-phone" inputmode="tel" value="${s.shopPhone || ''}" placeholder="09xx xxx xxx"></label>
+        <label>Link TikTok của quán (khi tắt đặt online)<input id="set-tiktok" value="${s.tiktokUrl || ''}" placeholder="https://www.tiktok.com/@..."></label>
+      </div>
+      <button type="button" class="primary" data-act="save-online">Lưu</button>
+    </section>
     <section class="card"><h2>Giờ mở cửa và quy định</h2>
       <form id="f-set">
         <div class="row">
@@ -44,12 +55,14 @@ export default async function render(root, ctx) {
       <div id="boxes">${boxes.map((b, i) => html`
         <div class="box-row" data-id="${b.id}">
           <input name="name" value="${b.name}" aria-label="Tên box">
+          <button type="button" data-act="floor" aria-label="Đổi tầng">Tầng ${Number(b.floor) === 2 ? 2 : 1}</button>
+          <button type="button" data-act="window" class="${b.window ? 'is-win' : ''}" aria-label="Đổi cửa sổ / thường">${b.window ? 'Cửa sổ' : 'Thường'}</button>
           <label class="act-label"><input type="checkbox" name="active" ${b.active ? 'checked' : ''}> Đang dùng</label>
           <button type="button" data-act="up" ${i === 0 ? 'disabled' : ''} aria-label="Lên">↑</button>
           <button type="button" data-act="down" ${i === boxes.length - 1 ? 'disabled' : ''} aria-label="Xuống">↓</button>
           <button type="button" data-act="save-box">Lưu</button>
         </div>`)}</div>
-      <p class="muted small">Box tạm ngừng sẽ ẩn khỏi bảng box và không đặt được; lượt cũ vẫn còn.</p>
+      <p class="muted small">Bấm Tầng / Cửa sổ để đổi (lưu ngay). Khách tự đặt chọn theo tầng + loại này. Box tạm ngừng không nhận khách đặt; lượt cũ vẫn còn.</p>
       <button type="button" data-act="add-box">+ Thêm box</button>
     </section>
 
@@ -65,7 +78,7 @@ export default async function render(root, ctx) {
       <p class="muted small">Khi có máy chủ thật: tài khoản đăng nhập tạo trong trang quản trị Supabase (Authentication › Users), rồi ghi đúng email ở đây để gán vai trò.</p>
     </section>
     <div id="sales"></div>`);
-  await mountSales($('#sales', root), ctx);
+  if (FEATURES.ban) await mountSales($('#sales', root), ctx);
 
   $('#f-set', root).addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -76,10 +89,34 @@ export default async function render(root, ctx) {
     } catch (err) { showError(err); }
   });
 
+  on(root, 'click', '[data-act="save-online"]', async () => {
+    try {
+      await store.saveSettings({ onlineOn: $('#set-online', root).checked, shopPhone: $('#set-phone', root).value, tiktokUrl: $('#set-tiktok', root).value });
+      toast('Đã lưu');
+    } catch (err) { showError(err); }
+  });
+  on(root, 'click', '[data-act="copy-link"]', async () => {
+    const i = $('#dat-link', root);
+    try { await navigator.clipboard.writeText(i.value); toast('Đã chép link'); }
+    catch { i.select(); toast('Chọn link rồi chép (giữ ngón tay → Sao chép)'); }
+  });
+  // Đổi tầng / cửa sổ: lưu ngay
+  on(root, 'click', '[data-act="floor"], [data-act="window"]', async (e, btn) => {
+    const r = btn.closest('.box-row'), b = boxes.find((y) => y.id === r.dataset.id);
+    const next = btn.dataset.act === 'floor' ? { floor: Number(b.floor) === 2 ? 1 : 2 } : { window: !b.window };
+    try {
+      await store.saveBox({ id: b.id, name: b.name, active: b.active, sort: b.sort, floor: b.floor, window: b.window, ...next });
+      Object.assign(b, next);
+      $('[data-act="floor"]', r).textContent = `Tầng ${Number(b.floor) === 2 ? 2 : 1}`;
+      const w = $('[data-act="window"]', r); w.textContent = b.window ? 'Cửa sổ' : 'Thường'; w.classList.toggle('is-win', !!b.window);
+      toast(`Đã lưu ${b.name}: Tầng ${b.floor} · ${b.window ? 'cửa sổ' : 'thường'}`);
+    } catch (err) { showError(err); }
+  });
   const rowBox = (el) => { const r = el.closest('.box-row'); return { r, id: r.dataset.id, name: $('[name=name]', r).value, active: $('[name=active]', r).checked }; };
   on(root, 'click', '[data-act="save-box"]', async (e, b) => {
     const x = rowBox(b);
-    try { await store.saveBox({ id: x.id, name: x.name, active: x.active, sort: boxes.find((y) => y.id === x.id).sort }); toast('Đã lưu'); } catch (err) { showError(err); }
+    const cur = boxes.find((y) => y.id === x.id);
+    try { await store.saveBox({ id: x.id, name: x.name, active: x.active, sort: cur.sort, floor: cur.floor, window: cur.window }); toast('Đã lưu'); } catch (err) { showError(err); }
   });
   on(root, 'click', '[data-act="up"], [data-act="down"]', async (e, b) => {
     const x = rowBox(b);

@@ -238,3 +238,10 @@ h3 { font-size: 15px; margin: 14px 0 6px; }
 .bill-row.voided { opacity: .75; }
 .bill-row.voided .bill-top b, .bill-row.voided .bill-top .big { text-decoration: line-through; }
 .bill-row .actions { margin-top: 8px; }
+
+/* Cài đặt: khách tự đặt + tầng / cửa sổ */
+.switch-row { display: flex; align-items: flex-start; gap: 10px; color: var(--ink); font-size: 15px; margin-bottom: 10px; }
+.switch-row input { width: 22px; height: 22px; margin-top: 2px; flex: none; accent-color: var(--brand); }
+.link-row { display: flex; gap: 8px; margin-top: 4px; }
+.link-row input { flex: 1; min-width: 0; color: var(--ink); }
+.box-row .is-win { background: #e3ecfb; color: #24508f; border-color: #b9cdf0; font-weight: 600; }

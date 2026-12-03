@@ -24,6 +24,7 @@ export default async function (h) {
   h.check(bar('b4', 'book')?.textContent.includes('Khách mẫu'), 'Box 4 thanh đặt có tên khách');
   h.check(!!bar('b7', 'gone'), 'Box 7 tự nhả → thanh gạch');
   h.check(h.has('Box 7 tự nhả lúc 14:32'), 'nhắc tự nhả');
+  h.check(!h.has('chưa gọi món'), 'không nhắc gọi món khi ẩn tính tiền');
   h.check(!!h.$('.now-line'), 'có vạch bây giờ');
   h.check(!!h.$('.bar.k-hint'), 'có thanh gợi ý vàng');
 
@@ -61,11 +62,12 @@ export default async function (h) {
   await h.click('.sheet [data-move="b8"]');
   h.check(!!bar('b8', 'sit') && !bar('b5', 'sit'), 'đổi khách từ Box 5 sang Box 8');
 
-  // Khách về ở box quá giờ
+  // Khách về ở box quá giờ (đang ẩn tính tiền: không có Gọi món / Thanh toán)
   await h.click(bar('b6', 'over'));
-  await h.clickText('Thanh toán & khách về', '.sheet button');
-  await h.click('.sheet [data-act="all-cash"]');
-  await h.click('.sheet [data-act="pay-ok"]');
+  h.check(!h.$('.sheet [data-act="order"]') && !h.$('.sheet [data-act="pay"]'), 'không có nút Gọi món / Thanh toán');
+  await h.clickText('Khách về', '.sheet button');
+  h.check(h.$('.sheet')?.textContent.includes('đã ngồi 3g20'), 'hỏi lại: đã ngồi 3g20');
+  await h.click('.sheet [data-act="out-ok"]');
   h.check(!bar('b6', 'over') && !!bar('b6', 'done'), 'Box 6 về → thanh xám');
 
   // Đã xem nhắc
