@@ -68,6 +68,7 @@ Bối cảnh: 03/12 máy chủ cũ (dự án Supabase `twavnihbqzggvqrftfzj`) đ
 | Phần tiền / kho / hoá đơn | Ẩn, làm sau |
 | Máy chủ | Tạo trong tài khoản trả phí (thêm ~10 đô/tháng) |
 | Kho mã cũ | Giữ làm nền, **không xoá** |
+| Khách vãng lai | Như 19/11: tên / SĐT không bắt buộc; box sắp có lượt đặt thì báo rõ, vẫn cho vào. **Thêm: web gợi ý box cho khách vãng lai** (anh đồng ý 03/12) |
 
 ## 6. Thiết kế
 
@@ -125,6 +126,14 @@ Mẫu: màn hình "Bảng box (máy quầy)" trên canvas.
 - **Bấm vào thanh** → khung lượt (đã có ở bản cũ: Khách vào, Khách về, Không đến, Đổi box, Sửa giờ, Huỷ, nhật ký). **Bấm vào chỗ trống** của một dòng → khách vãng lai vào box đó (nếu giờ hiện tại) hoặc ghi phiếu sẵn box + giờ đó.
 - Điện thoại 390px: lưới cuộn ngang **trong khung riêng** (cột tên box đứng yên), trang không tràn ngang; trục giờ hiển thị mỗi 2 giờ.
 - Thẻ "Lịch" cũ: bỏ khỏi menu (bảng theo giờ thay thế); giữ mã để tra.
+
+### 6.7b Khách vãng lai và gợi ý box
+
+- Nhân viên bấm nút **"Khách vãng lai → Box N"** trên thanh trên (một chạm vào box gợi ý), hoặc bấm chỗ trống của bất kỳ dòng nào ở giờ hiện tại. Khung nhỏ: tên / SĐT không bắt buộc, số người (mặc định 1), nút **Khách vào** (`app_walk_in`, đã có).
+- **Box gợi ý** = box `active`, đang trống, có **khoảng trống từ bây giờ dài nhất** (tới lượt đặt kế tiếp hoặc đóng cửa); hoà thì box số nhỏ nhất. Không xét tầng / loại. Trên lưới: một thanh vàng nét đứt từ "bây giờ" tới hết khoảng trống, ghi "Gợi ý khách vãng lai · trống tới HH:MM". Tính ở web từ dữ liệu bảng (hàm thuần trong `board.js`), không cần máy chủ.
+- Box có lượt đặt trong 3 giờ tới: khung Khách vào hiện "Box này có khách đặt lúc HH:MM" (vẫn cho vào). Đến trước giờ hẹn 15 phút mà khách vãng lai chưa về → tự chuyển lượt đặt (6.5).
+- Khách vãng lai đang ngồi được tính là bận ít nhất 3 giờ từ lúc vào (tới lúc về nếu lâu hơn) khi trang khách đếm box còn trống và khi tự xếp box.
+- Không còn box trống: nút gợi ý đổi thành "Hết box trống" (xám).
 
 ### 6.8 Cài đặt (Chủ)
 
