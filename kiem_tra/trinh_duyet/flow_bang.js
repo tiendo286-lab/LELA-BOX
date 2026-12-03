@@ -47,17 +47,20 @@ export default async function (h) {
   // Bấm chỗ trống giờ sau → phiếu đặt sẵn box + giờ (làm tròn 15 phút)
   await clickAt('b9', 1145);
   await h.waitFor('.sheet #f-phieu');
+  h.check(h.$$('.sheet .bx.busy').some((e) => e.textContent.includes('Có khách giờ này')) && h.$('.sheet .bx.on')?.textContent.includes('Box 9'), 'ô box: bận ghi Có khách giờ này, box đã chọn tô đậm');
   h.check(h.$('.sheet select[name="start"]')?.value === '1140' && h.$('.sheet input[name="box"][value="b9"]')?.checked, 'phiếu đặt sẵn Box 9, 19:00');
   await h.click('.sheet [data-act="close"]');
 
   // Bấm thanh đặt → khung lượt, Khách vào
   await h.click(bar('b5', 'book'));
   h.check(h.$('.sheet')?.textContent.includes('Khách mẫu'), 'khung lượt đặt có tên khách');
+  h.check(h.$('.sheet .st-badge')?.textContent.trim() === 'Đã đặt', 'khung lượt đặt có nhãn Đã đặt');
   await h.clickText('Khách vào', '.sheet button');
   h.check(!!bar('b5', 'sit'), 'khách đặt Box 5 đã vào');
 
   // Đổi box
   await h.click(bar('b5', 'sit'));
+  h.check(h.$('.sheet .st-badge')?.textContent.trim() === 'Đang ngồi', 'khung đang ngồi có nhãn Đang ngồi');
   await h.clickText('Đổi box', '.sheet button');
   await h.click('.sheet [data-move="b8"]');
   h.check(!!bar('b8', 'sit') && !bar('b5', 'sit'), 'đổi khách từ Box 5 sang Box 8');

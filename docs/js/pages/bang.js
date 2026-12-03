@@ -133,6 +133,7 @@ export default async function render(root, ctx) {
   function sheetBooked(v) {
     const b = boxOf(v.boxId), c = cust(v.customerId), s = snap.settings;
     const sh = openSheet(`${b.name} — ${who(v)} đặt ${fmtMin(v.startMin)}`, html`
+      <span class="st-badge st-dat">Đã đặt</span>
       <div class="card book"><b>${who(v)}</b>${c && c.phone ? html` · <a href="tel:${c.phone}">${fmtPhone(c.phone)}</a>` : ''}<br>
         <span class="muted small">${fmtDay(v.date)} · giữ box ${fmtMin(v.startMin)}–${fmtMin(v.startMin + v.durMin)} · ${v.people} người · ${chanOf(v)}</span></div>
       <div id="step" class="actions">
@@ -158,8 +159,9 @@ export default async function render(root, ctx) {
     const elapsed = Math.floor((ctx.now() - v.inAt) / 60000);
     const next = liveOf(live0).filter((x) => x.boxId === v.boxId && x.status === 'dat').sort((a, x) => a.startMin - x.startMin)[0];
     const sh = openSheet(`${b.name} — đang ngồi ${fmtDur(elapsed)}`, html`
-      <p><b>${who(v)}</b>${c && c.phone ? html` · <a href="tel:${c.phone}">${fmtPhone(c.phone)}</a>` : ''} · ${v.people} người<br>
-      <span class="muted small">Vào lúc ${fmtMin(fromMs(v.inAt).min)} · hết ${s.freeMin / 60} giờ miễn phí lúc ${fmtMin(fromMs(v.inAt + s.freeMin * 60000).min)}</span></p>
+      <span class="st-badge st-ngoi">Đang ngồi</span>
+      <div class="card sit"><b>${who(v)}</b>${c && c.phone ? html` · <a href="tel:${c.phone}">${fmtPhone(c.phone)}</a>` : ''} · ${v.people} người<br>
+      <span class="muted small">Vào lúc ${fmtMin(fromMs(v.inAt).min)} · hết ${s.freeMin / 60} giờ miễn phí lúc ${fmtMin(fromMs(v.inAt + s.freeMin * 60000).min)}</span></div>
       ${next ? html`<p class="warntext">⚠ ${fmtMin(next.startMin)} có khách đặt box này (${who(next)})</p>` : ''}
       <div id="step" class="actions">${FEATURES.ban ? html`<button class="primary" data-act="order">Gọi món</button><button data-act="pay">Thanh toán & khách về</button>` : html`<button class="primary" data-act="out">Khách về</button>`}<button data-act="move">Đổi box</button><button data-act="edit">Sửa giờ vào</button></div>
       ${logHtml(v)}`);

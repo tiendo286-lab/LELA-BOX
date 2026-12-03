@@ -49,14 +49,18 @@ async function restart() {
 
 async function showLogin() {
   const staff = store.kind === 'local' ? await store.listStaff() : [];
-  root.innerHTML = str(html`<div class="login card">
-    <h1>Lela Box</h1>
+  root.innerHTML = str(html`<div class="login-page"><div class="login-hero"><h1>Lela Box</h1><p>Máy quầy và quản lý</p></div>
+  <div class="login card">
+    <h2>Đăng nhập</h2>
     ${store.kind === 'local'
       ? html`<p class="muted small">Bản chạy thử — chọn người để vào:</p>
         ${staff.map((u) => html`<button type="button" data-login="${u.id}">${u.name}</button>`)}`
       : html`<form id="f-login"><label>Email<input name="email" type="email" required autocomplete="username"></label>
         <label>Mật khẩu<input name="pw" type="password" required autocomplete="current-password"></label>
         <button class="primary" type="submit">Đăng nhập</button></form>`}
+  </div>
+  <div class="login-info"><div><b>Máy quầy</b>Dùng tài khoản chung của quầy. Vào Bảng box và Khách.</div>
+    <div><b>Chủ</b>Thêm Báo cáo và Cài đặt (tầng, cửa sổ, bật tắt khách tự đặt).</div></div>
   </div>`);
   on(root, 'click', '[data-login]', async (e, b) => { me = await store.login(b.dataset.login); render(); });
   const f = $('#f-login', root);

@@ -15,7 +15,7 @@ export default async function render(root, ctx) {
   const open = new Set();
 
   root.innerHTML = str(html`<h1>Khách</h1>
-    <input id="q-khach" placeholder="Gõ số điện thoại, tên hoặc TikTok (ít nhất 2 ký tự)" autocomplete="off">
+    <input id="q-khach" type="search" aria-label="Tìm khách" placeholder="Gõ số điện thoại, tên hoặc TikTok (ít nhất 2 ký tự)" autocomplete="off">
     <div id="klist"></div>`);
 
   const when = (v) => (v.inAt ? `${fmtDay(fromMs(v.inAt).date)} ${fmtMin(fromMs(v.inAt).min)}` : `${fmtDay(v.date)} ${fmtMin(v.startMin)}`);
@@ -30,7 +30,7 @@ export default async function render(root, ctx) {
         </button>
         ${open.has(r.customer.id) ? html`<div class="k-body">
           <div class="actions"><a class="btn" href="tel:${r.customer.phone}">Gọi</a><button type="button" class="primary" data-act="book">Đặt cho khách này</button></div>
-          <ul class="kvis-list">${r.visits.slice(0, 15).map((v) => html`<li class="kvis">
+          <ul class="kvis-list">${r.visits.slice(0, 15).map((v) => html`<li class="kvis"><span class="dot s-${v.status}" aria-hidden="true"></span>
             ${v.bookingId && v.status === 'dat' ? html`<button type="button" class="ghost" data-booking="${v.bookingId}">${when(v)} · ${boxName(v.boxId)} · ${STATUS_LABEL[v.status]} ✎</button>`
               : v.status === 've' ? html`<button type="button" class="ghost" data-visit="${v.id}">${when(v)} · ${boxName(v.boxId)} · ${STATUS_LABEL[v.status]} · ngồi ${fmtDur(v.minutes || 0)}${v.extra ? html` · thêm ${v.extra} giờ` : ''} · Sửa giờ ✎</button>`
               : html`<span>${when(v)} · ${boxName(v.boxId)} · ${STATUS_LABEL[v.status]}</span>`}

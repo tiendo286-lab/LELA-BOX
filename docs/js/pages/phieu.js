@@ -92,7 +92,8 @@ export async function openBooking(ctx, opts = {}) {
       const from = atMs(inp.date, inp.startMin), range = [from, from + inp.durMin * 60000];
       $('#boxlist', el).innerHTML = str(html`${snap.boxes.filter((b) => b.active !== false).map((b) => {
         const busy = clashes(b.id, range, c.visits, c.now, s, c.ignoreVisitIds).length > 0;
-        return html`<label class="bx ${busy ? 'busy' : ''}"><input type="checkbox" name="box" value="${b.id}" ${picked.has(b.id) ? 'checked' : ''}><span>${b.name}${busy ? ' (bận)' : ''}</span></label>`;
+        const note = busy ? 'Có khách giờ này' : picked.has(b.id) ? 'Đã chọn' : b.window ? 'Cửa sổ' : 'Thường';
+        return html`<label class="bx ${busy ? 'busy' : ''} ${picked.has(b.id) ? 'on' : ''}"><input type="checkbox" name="box" value="${b.id}" ${picked.has(b.id) ? 'checked' : ''}><b>${b.name}</b><small>${note}</small></label>`;
       })}`);
     }
     function validate() {
@@ -106,12 +107,12 @@ export async function openBooking(ctx, opts = {}) {
     async function reload() { snap = await store.snapshot(f.date.value); drawBoxes(); validate(); }
 
     f.addEventListener('input', async (e) => {
-      if (e.target.name === 'box') { if (e.target.checked) picked.add(e.target.value); else picked.delete(e.target.value); validate(); return; }
+      if (e.target.name === 'box') { if (e.target.checked) picked.add(e.target.value); else picked.delete(e.target.value); drawBoxes(); validate(); return; }
       if (e.target.name === 'date') return reload();
       if (['start', 'dur'].includes(e.target.name)) drawBoxes();
       validate();
     });
-    f.addEventListener('change', (e) => { if (e.target.name === 'box') { if (e.target.checked) picked.add(e.target.value); else picked.delete(e.target.value); validate(); } });
+    f.addEventListener('change', (e) => { if (e.target.name === 'box') { const had = picked.has(e.target.value); if (e.target.checked) picked.add(e.target.value); else picked.delete(e.target.value); if (had !== e.target.checked) drawBoxes(); validate(); } });
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (validate().error) return;

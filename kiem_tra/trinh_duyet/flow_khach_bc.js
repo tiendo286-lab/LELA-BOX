@@ -12,6 +12,7 @@ export default async function (h) {
   h.check(c6 && c6.textContent.includes('2 lần không đến'), 'Khách mẫu 6: 2 lần không đến');
   await h.click(c6.querySelector('.k-head'));
   h.check(h.$$('.kvis').length >= 1, 'mở thẻ thấy các lượt của khách');
+  h.check(!!h.$('.kvis .dot'), 'mỗi lượt có chấm màu trạng thái');
   await h.clickText('Đặt cho khách này');
   h.check(h.$('.sheet input[name="name"]') && h.$('.sheet input[name="name"]').value === 'Khách mẫu 6' && h.$('.sheet input[name="phone"]').value === '0900000006', 'phiếu mới điền sẵn tên + SĐT');
   await h.click('.sheet [data-act="close"]');
@@ -27,6 +28,7 @@ export default async function (h) {
 
   await h.go('#/bao-cao');
   await h.clickText('7 ngày');
+  h.check(h.$$('.kpi').length === 4 && h.$('.kpis')?.textContent.includes('Lượt khách') && h.$('.kpis')?.textContent.includes('Không đến'), 'đầu Báo cáo có 4 ô số tổng');
   const rows = h.$$('.t-daily tbody tr');
   h.check(rows.length === 7, 'bảng lượt khách có 7 ngày');
   const r18 = rows.find((r) => r.textContent.includes('18/11'));

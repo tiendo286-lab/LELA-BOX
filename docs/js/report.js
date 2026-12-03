@@ -26,6 +26,23 @@ export function dailyCounts(visits, from, to) {
   });
 }
 
+// 4 ô số tổng đầu trang Báo cáo: lượt khách (đặt trước / vãng lai), không đến (web tự nhả), phút ngồi (tổng, trung bình mỗi lượt đã về)
+export function totals(visits, from, to) {
+  const vs = visits.filter((v) => v.date >= from && v.date <= to);
+  const ve = vs.filter((v) => v.status === 've');
+  const phut = ve.reduce((a, v) => a + minutesOf(v), 0);
+  const kd = vs.filter((v) => v.status === 'vang');
+  return {
+    luot: vs.filter(used).length,
+    datTruoc: vs.filter((v) => used(v) && v.bookingId).length,
+    vangLai: vs.filter((v) => used(v) && !v.bookingId).length,
+    khongDen: kd.length,
+    tuNha: kd.filter((v) => (v.log || []).some((l) => /^Tự nhả/.test(l.action || ''))).length,
+    phut,
+    tbPhut: ve.length ? Math.floor(phut / ve.length) : 0,
+  };
+}
+
 // Số box có người trung bình theo thứ × mốc 30 phút
 export function peakGrid(visits, from, to, s) {
   const cols = slots(s, 30);

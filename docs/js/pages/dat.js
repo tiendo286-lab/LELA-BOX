@@ -122,11 +122,15 @@ export async function mount(outer, store) {
       <div class="dat-again"><button type="button" data-again>Đặt thêm cho người khác</button></div>`;
   }
 
+  const ICON_CHAT = '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5A8 8 0 1 1 21 12z"/></svg>';
   function closedHtml() {
     return html`${headHtml('Đặt box trước, miễn phí 3 giờ đầu khi gọi đồ')}
-      <div class="dat-card dat-closed"><b>Hiện quán nhận đặt qua tin nhắn</b>
-        ${S.info.tiktokUrl ? html`<a href="${S.info.tiktokUrl}" target="_blank" rel="noopener">Nhắn Lela Box qua TikTok</a>` : ''}
-        ${S.info.shopPhone ? html`<a href="tel:${phoneDigits(S.info.shopPhone)}">Hotline ${S.info.shopPhone}</a>` : ''}</div>`;
+      <div class="dat-card dat-closed dat-closed-on">
+        <div class="dat-closed-ic" aria-hidden="true">${raw(ICON_CHAT)}</div>
+        <b>Hiện quán nhận đặt qua tin nhắn</b>
+        <p>Nhắn Lela Box để giữ box, quán trả lời trong giờ mở cửa ${S.info.open || '08:00'} – ${S.info.close || '23:00'}.</p>
+        ${S.info.tiktokUrl ? html`<a class="dat-closed-go" href="${S.info.tiktokUrl}" target="_blank" rel="noopener">Nhắn Lela Box qua TikTok</a>` : ''}
+        ${S.info.shopPhone ? html`<a class="dat-closed-tel" href="tel:${phoneDigits(S.info.shopPhone)}">Hotline ${S.info.shopPhone}</a>` : ''}</div>`;
   }
 
   function paint() {

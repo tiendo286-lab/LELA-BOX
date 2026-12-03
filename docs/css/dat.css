@@ -86,3 +86,10 @@ body.dat-mode { background: #f5f8f6; margin: 0; }
 .dat-closed { gap: 12px; font-size: 15px; }
 .dat-closed a { color: var(--g); font-weight: 600; }
 .dat-closed span { color: var(--mut); }
+.dat-closed-on { align-items: center; text-align: center; padding: 28px 20px; }
+.dat-closed-on b { font-size: 20px; }
+.dat-closed-on p { margin: 0; color: var(--mut); line-height: 1.5; }
+.dat-closed-ic { width: 64px; height: 64px; border-radius: 32px; background: #e4efe9; color: var(--g); display: flex; align-items: center; justify-content: center; }
+.dat-closed-on a { box-sizing: border-box; width: 100%; min-height: 50px; display: flex; align-items: center; justify-content: center; border-radius: 14px; text-decoration: none; }
+.dat-closed-on .dat-closed-go { background: var(--g); color: #fff; font-size: 16px; }
+.dat-closed-on .dat-closed-tel { border: 1px solid #cfded6; color: var(--ink); font-weight: 500; }

@@ -1,7 +1,7 @@
 // Báo cáo (Chủ / Quản lý): doanh thu, bán theo món, giảm–huỷ, lượt khách / ngày, giờ cao điểm, giờ ngồi thêm.
 import { html, str, $, on } from '../ui.js';
 import { fmtMin, fmtDay, fromMs, addDays, fmtDur } from '../time.js';
-import { dailyCounts, peakGrid, extraList, revenueDaily, itemSales, extraMoney, discountSummary } from '../report.js';
+import { dailyCounts, totals, peakGrid, extraList, revenueDaily, itemSales, extraMoney, discountSummary } from '../report.js';
 import { fmtMoney } from '../money.js';
 import { FEATURES } from '../features.js';
 
@@ -18,10 +18,10 @@ export default async function render(root, ctx) {
   const nBoxes = boxes.filter((b) => b.active).length || 1;
   let from = addDays(today, -6), to = today;
 
-  root.innerHTML = str(html`<h1>Báo cáo</h1>
+  root.innerHTML = str(html`<div class="rep-top"><h1>Báo cáo</h1>
     <div class="actions ranges">
       <button type="button" data-r="today">Hôm nay</button><button type="button" data-r="7" class="on">7 ngày</button><button type="button" data-r="month">Tháng này</button>
-    </div>
+    </div></div>
     <div class="row"><label>Từ ngày<input type="date" id="r-from"></label><label>Đến ngày<input type="date" id="r-to"></label></div>
     <div id="rep"></div>`);
 
@@ -34,13 +34,21 @@ export default async function render(root, ctx) {
     const em = extraMoney(orders, from, to);
     const disc = discountSummary(orders.filter((o) => o.status === 'da_thu'));
     const daily = dailyCounts(vs, from, to);
+    const tt = totals(vs, from, to);
     const peak = peakGrid(vs, from, to, s);
     const ex = extraList(vs, from, to, s);
     const sum = daily.reduce((a, d) => ({ dat: a.dat + d.datTruoc, vl: a.vl + d.vangLai, kd: a.kd + d.khongDen }), { dat: 0, vl: 0, kd: 0 });
     const shade = (v) => `background:rgba(31,90,69,${Math.min(1, v / nBoxes).toFixed(2)});color:${v / nBoxes > 0.55 ? '#fff' : 'inherit'}`;
     const byOut = (v) => ((v.log || []).filter((l) => l.action === 'Khách về').pop() || {}).by || '';
     const when = (ms) => `${fmtDay(fromMs(ms).date)} ${fmtMin(fromMs(ms).min)}`;
+    const pctDat = tt.luot ? Math.round((tt.datTruoc / tt.luot) * 100) : 0;
     $('#rep', root).innerHTML = str(html`
+      <div class="kpis">
+        <div class="kpi"><span>Lượt khách</span><b>${tt.luot}</b><small>${tt.datTruoc} đặt trước · ${tt.vangLai} vãng lai</small></div>
+        <div class="kpi"><span>Đặt trước</span><b>${pctDat}%</b><small>trên tổng lượt khách</small></div>
+        <div class="kpi"><span>Không đến</span><b>${tt.khongDen}</b><small>${tt.tuNha} lượt web tự nhả</small></div>
+        <div class="kpi"><span>Giờ ngồi</span><b>${vn(Math.round(tt.phut / 6) / 10)}</b><small>trung bình ${fmtDur(tt.tbPhut)} mỗi lượt</small></div>
+      </div>
       ${FEATURES.ban ? html`<section class="card"><h2>Doanh thu</h2>
         <p class="big">Tổng: ${fmtMoney(revSum.total)}</p>
         <p class="small muted">${revSum.n} hoá đơn · tiền mặt ${fmtMoney(revSum.cash)} · chuyển khoản ${fmtMoney(revSum.tr)}${revSum.voids ? ` · huỷ ${fmtMoney(revSum.voids)}` : ''}</p>

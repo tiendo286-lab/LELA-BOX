@@ -55,6 +55,7 @@ export default async function (h) {
   await h.go('#/dat');
   await h.waitFor('#dat-page');
   h.check(h.has('Hiện quán nhận đặt qua tin nhắn') && !h.$('#dat-go'), 'tắt → trang khách báo nhắn quán');
+  h.check(h.has('0901 234 567') && !!h.$('.dat-closed .dat-closed-ic'), 'màn tắt đặt có biểu tượng + hotline');
   await h.go('#/cai-dat');
   h.noOverflow(); h.strange();
 }

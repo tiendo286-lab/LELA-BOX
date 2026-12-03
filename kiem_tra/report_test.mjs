@@ -1,6 +1,6 @@
 import { t, eq, done } from './t.mjs';
 import { atMs } from '../docs/js/time.js';
-import { dailyCounts, peakGrid, extraList, revenueDaily, itemSales, extraMoney, discountSummary } from '../docs/js/report.js';
+import { dailyCounts, totals, peakGrid, extraList, revenueDaily, itemSales, extraMoney, discountSummary } from '../docs/js/report.js';
 
 const S = { open: '08:00', close: '23:00', holdMin: 180, freeMin: 180, graceMin: 10, lateMin: 15, perBox: 3 };
 const ve = (id, date, inMin, mins, bookingId = null) => ({ id, bookingId, boxId: 'b1', status: 've', date, startMin: null, durMin: 180, inAt: atMs(date, inMin), outAt: atMs(date, inMin + mins), minutes: mins, people: 1 });
@@ -14,6 +14,12 @@ const V = [
 await t('dailyCounts', () => {
   const r = dailyCounts(V, '2026-11-16', '2026-11-17');
   eq(r, [{ date: '2026-11-16', datTruoc: 1, vangLai: 1, khongDen: 1, huy: 0, gioNgoi: 6 }, { date: '2026-11-17', datTruoc: 0, vangLai: 0, khongDen: 0, huy: 1, gioNgoi: 0 }]);
+});
+await t('totals: 4 ô số tổng đầu Báo cáo', () => {
+  const nha = { id: 'f', bookingId: 'k4', boxId: 'b3', status: 'vang', date: '2026-11-17', startMin: 600, durMin: 180, log: [{ action: 'Tự nhả: quá 15 phút chưa đến' }] };
+  const r = totals([...V, nha], '2026-11-16', '2026-11-17');
+  eq(r, { luot: 2, datTruoc: 1, vangLai: 1, khongDen: 2, tuNha: 1, phut: 361, tbPhut: 180 });
+  eq(totals([], '2026-11-16', '2026-11-16'), { luot: 0, datTruoc: 0, vangLai: 0, khongDen: 0, tuNha: 0, phut: 0, tbPhut: 0 });
 });
 await t('peakGrid trung bình theo số ngày T2', () => {
   const g = peakGrid(V, '2026-11-16', '2026-11-23', S);
