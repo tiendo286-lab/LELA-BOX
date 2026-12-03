@@ -60,7 +60,7 @@ Bối cảnh: 03/12 máy chủ cũ (dự án Supabase `twavnihbqzggvqrftfzj`) đ
 | Loại hết chỗ | **Bôi xám**, không bấm được |
 | Đến muộn | Quá **15 phút** → **web tự nhả box** (mọi phiếu, cả phiếu nhân viên ghi — em đề xuất, anh chưa phản đối) |
 | Tầng / loại của box | **Chủ tự đánh dấu** trong Cài đặt |
-| Giờ khách đặt | **08:00–22:00**, mỗi giờ một mốc; box giữ 3 giờ, đặt sau 20:00 thì giữ tới lúc đóng cửa; **khách ngồi bao lâu tuỳ khách** |
+| Giờ khách đặt | **08:00–22:00**, **mỗi 15 phút một mốc** (anh chốt 03/12: "khoảng cách 15p là đẹp nhất"); box giữ 3 giờ, đặt sau 20:00 thì giữ tới lúc đóng cửa; **khách ngồi bao lâu tuỳ khách** |
 | Đặt sát giờ | Khách tự đặt phải **trước ít nhất 30 phút** |
 | Chống phiếu ảo | Ô **"Tôi không phải máy"** (Cloudflare Turnstile, miễn phí) **+ mỗi số điện thoại chỉ 1 phiếu chưa đến** |
 | Khách ngồi quá giờ, lượt sau sắp tới | **Web tự chuyển lượt sau** sang box trống (cùng tầng + loại, hết thì loại khác) **trước giờ hẹn 15 phút** và báo nhân viên; không còn box nào thì nhắc nhân viên |
@@ -81,13 +81,13 @@ Bối cảnh: 03/12 máy chủ cũ (dự án Supabase `twavnihbqzggvqrftfzj`) đ
 
 ### 6.2 Giữ box khi đặt muộn
 
-Thời lượng giữ = `least(3 giờ, giờ đóng cửa − giờ đến)`. Sửa `app__check_booking`: bỏ lỗi "Ngoài giờ mở cửa" khi `start + dur > close` — thay bằng cắt `dur` về giờ đóng cửa; giờ đến phải trong `[open, close − 60 phút]`. Áp cho cả phiếu nhân viên ghi. Lượt đang ngồi: vẫn giữ box tới `max(bây giờ, vào + 3 giờ)` khi kiểm trùng (như cũ).
+Bước giờ đổi từ 30 phút sang **15 phút** (`start_min % 15 = 0`) cho mọi phiếu. Thời lượng giữ = `least(3 giờ, giờ đóng cửa − giờ đến)`. Sửa `app__check_booking`: bỏ lỗi "Ngoài giờ mở cửa" khi `start + dur > close` — thay bằng cắt `dur` về giờ đóng cửa; giờ đến phải trong `[open, close − 60 phút]`. Áp cho cả phiếu nhân viên ghi. Lượt đang ngồi: vẫn giữ box tới `max(bây giờ, vào + 3 giờ)` khi kiểm trùng (như cũ).
 
 ### 6.3 Trang khách `#/dat`
 
-Không đăng nhập. Mẫu: màn hình "Khách tự đặt" trên canvas.
+Không đăng nhập. Mẫu: màn hình "Khách tự đặt" trên canvas (bản chỉnh chu 03/12: đầu trang nâu, khung trắng nổi, mỗi tầng một hàng 2 ô có hình cửa sổ / ghế, thanh dưới cùng tóm tắt + nút Đặt box, màn xong có "Giữ box tới").
 1. **Ngày**: hôm nay + 6 ngày.
-2. **Giờ đến**: 08:00–22:00; mốc sớm hơn `bây giờ + 30 phút` bị ẩn / xám.
+2. **Giờ đến**: gọn, không thành bảng to — ba nút Sáng (08:00–11:45) · Chiều (12:00–17:45) · Tối (18:00–22:00), dưới là một hàng mốc 15 phút cuộn ngang. Mốc sớm hơn `bây giờ + 30 phút` (làm tròn lên 15 phút) bị ẩn; buổi đã qua hết thì báo "chọn buổi khác".
 3. **Chọn box**: 4 ô (Tầng 1 cửa sổ · Tầng 1 thường · Tầng 2 cửa sổ · Tầng 2 thường), mỗi ô ghi "Còn N box" hoặc xám "Hết box giờ này". Ô không có box nào thuộc loại đó (Chủ chưa đánh dấu) thì ẩn.
 4. **Tên + số điện thoại** (bắt buộc, SĐT 10–11 số) + ô Turnstile.
 5. Nút **Đặt box** → màn "Đã giữ box cho bạn" (ngày, giờ, tầng + loại, tên; nhắc đến muộn 15 phút tự nhả; số điện thoại quán để đổi / huỷ).
