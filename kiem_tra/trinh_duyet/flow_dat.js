@@ -7,6 +7,11 @@ export default async function (h) {
   await L.store.createBooking({ name: 'Khách mẫu 5', phone: '0900000005', date: '2026-11-19', startMin: 1140, durMin: 180, people: 1, boxIds: ['b1', 'b2'], channel: 'tiktok' });
   await L.store.logout();
   await L.restart();
+  // Ghi lại dữ liệu trang gửi lên máy chủ; lần hỏi box trống đầu tiên giả mạng hỏng
+  const st = window.__lela.store, realBook = st.pubBook.bind(st), realAvail = st.pubAvail.bind(st);
+  let sent = null, failOnce = false;
+  st.pubBook = (p) => { sent = p; return realBook(p); };
+  st.pubAvail = (d, m) => { if (failOnce) { failOnce = false; return Promise.reject(new Error('Failed to fetch')); } return realAvail(d, m); };
   await h.go('#/dat');
   await h.waitFor('#dat-page');
 
@@ -21,6 +26,9 @@ export default async function (h) {
   h.check(go && go.disabled, 'nút Đặt box khoá khi chưa chọn gì');
 
   await h.click('[data-period="2"]');
+  failOnce = true;
+  await h.click('[data-slot="1125"]');
+  h.check(h.has('Mạng chậm'), 'mạng hỏng → báo "Mạng chậm", không im lặng');
   await h.click('[data-slot="1140"]');
   const w1 = h.$('[data-kind="1-w"]');
   h.check(w1 && w1.disabled && w1.textContent.includes('Hết giờ này'), 'Tầng 1 cửa sổ xám lúc 19:00');
@@ -38,6 +46,7 @@ export default async function (h) {
   await h.click('#dat-go');
   await h.waitFor(() => h.has('Đặt box thành công'));
   h.check(h.has('Đặt box thành công'), 'thấy Đặt box thành công');
+  h.check(sent && 'captcha' in sent && !('token' in sent), 'gửi mã xác nhận đúng tên trường captcha (máy chủ đọc captcha)');
   h.check(/Giữ box tới\s*22:15/.test(h.text()), 'Giữ box tới 22:15');
   h.check(/Box\s*Tầng 2 · box thường/.test(h.text()), 'ghi Tầng 2 · box thường');
   h.check(h.has('Lela Working Box Coffee xin phép các bạn chỉ giữ chỗ trong vòng 15 phút. Nếu có thay đổi thời gian trong quá trình nhận box, vui lòng liên hệ hotline của quán.'), 'đúng câu Lưu ý');

@@ -122,6 +122,7 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       if (onlinePaused()) err('LOI', 'Đặt online đang tạm dừng, vui lòng nhắn quán');
       const name = String(p.name || '').trim(), phone = normPhone(p.phone);
       if (!name) err('LOI', 'Nhập tên của bạn');
+      if (name.length > 60) err('LOI', 'Tên dài quá');
       if (phone.length < 10 || phone.length > 11) err('LOI', 'Số điện thoại chưa đúng');
       const date = String(p.date), startMin = Number(p.startMin), start = atMs(date, startMin);
       if (start < now) err('LOI', 'Giờ này đã qua');
@@ -135,8 +136,11 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       const durMin = holdMinutes(startMin, s);
       const boxId = pickBox(date, startMin, durMin, want, ctx());
       if (!boxId) err('TRUNG', 'Vừa hết box loại này, chọn loại hoặc giờ khác');
-      const c = upsertCustomer({ name, phone });
-      const k = { id: id(), customerId: c.id, date, startMin, durMin, people: 1, channel: 'link', note: '', createdBy: 'Khách tự đặt', createdAt: now, wantFloor: want.floor, wantWindow: want.window };
+      // SĐT đã có: giữ tên khách cũ (người lạ không đổi được tên), tên gõ vào ghi ở phiếu để nhân viên so
+      const old = st.customers.find((x) => normPhone(x.phone) === phone);
+      const c = old || upsertCustomer({ name, phone });
+      const note = old && old.name !== name ? `Tên khách nhập: ${name}` : '';
+      const k = { id: id(), customerId: c.id, date, startMin, durMin, people: 1, channel: 'link', note, createdBy: 'Khách tự đặt', createdAt: now, wantFloor: want.floor, wantWindow: want.window };
       st.bookings.push(k);
       const v = { id: id(), bookingId: k.id, boxId, customerId: c.id, status: 'dat', date, startMin, durMin, inAt: null, outAt: null, people: 1, wantFloor: want.floor, wantWindow: want.window, log: [] };
       sysLog(v, 'Khách tự đặt', 'Khách tự đặt qua link', `${want.floor === 2 ? 'Tầng 2' : 'Tầng 1'} · ${want.window ? 'cửa sổ' : 'thường'}`);

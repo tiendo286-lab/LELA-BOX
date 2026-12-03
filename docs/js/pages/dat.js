@@ -176,7 +176,7 @@ export async function mount(outer, store) {
     const k = S.avail.find((x) => kindKey(x) === S.kind);
     S.sending = true; S.msg = ''; renderBar();
     try {
-      const r = await store.pubBook({ date: S.date, startMin: S.slot, floor: k.floor, window: k.window, name: S.name.trim(), phone: phoneDigits(S.phone), token: S.token });
+      const r = await store.pubBook({ date: S.date, startMin: S.slot, floor: k.floor, window: k.window, name: S.name.trim(), phone: phoneDigits(S.phone), captcha: S.token });
       S.done = { ...r, name: S.name.trim(), dayLabel: dayLabel() };
       S.sending = false; paint(); window.scrollTo(0, 0);
     } catch (e) {
@@ -186,12 +186,14 @@ export async function mount(outer, store) {
     }
   }
 
-  on(root, 'click', '[data-day]', (e, b) => pickDate(b.dataset.day));
+  // Lỗi mạng khi đổi ngày / giờ: báo ở thanh dưới, không im lặng
+  const safe = (fn) => async (...a) => { try { await fn(...a); } catch (e) { S.msg = 'Mạng chậm, thử lại giúp Lela nhé'; paint(); } };
+  on(root, 'click', '[data-day]', safe((e, b) => pickDate(b.dataset.day)));
   on(root, 'click', '[data-period]', (e, b) => { S.period = Number(b.dataset.period); paint(); });
-  on(root, 'click', '[data-slot]', async (e, b) => { S.slot = Number(b.dataset.slot); S.msg = ''; await loadAvail(); paint(); });
+  on(root, 'click', '[data-slot]', safe(async (e, b) => { S.slot = Number(b.dataset.slot); S.msg = ''; await loadAvail(); paint(); }));
   on(root, 'click', '[data-kind]', (e, b) => { if (b.disabled) return; S.kind = b.dataset.kind; S.msg = ''; paint(); });
   on(root, 'click', '#dat-go', submit);
-  on(root, 'click', '[data-again]', async () => { Object.assign(S, { done: null, slot: null, kind: '', name: '', phone: '', token: '', msg: '' }); await pickDate(days()[0].d); });
+  on(root, 'click', '[data-again]', safe(async () => { Object.assign(S, { done: null, slot: null, kind: '', name: '', phone: '', token: '', msg: '' }); await pickDate(days()[0].d); }));
   const onInput = (e) => {
     if (e.target.id === 'dat-ten') S.name = e.target.value;
     else if (e.target.id === 'dat-sdt') S.phone = e.target.value;
@@ -210,6 +212,6 @@ export async function mount(outer, store) {
     root.innerHTML = str(html`<div id="dat-page" class="dat-page">${headHtml('Đặt box trước, miễn phí 3 giờ đầu khi gọi đồ')}
       <div class="dat-card dat-closed"><b>Chưa mở được trang đặt box</b><span>${(e && e.message) || 'Mạng chậm, tải lại trang giúp Lela nhé'}</span></div></div>`);
   }
-  timer = setInterval(tickClock, 30000);
+  timer = setInterval(() => tickClock().catch(() => {}), 30000);
   return () => { alive = false; clearInterval(timer); root.removeEventListener('input', onInput); document.body.classList.remove('dat-mode'); };
 }

@@ -22,6 +22,8 @@ create or replace function cron.schedule(a text, b text, c text) returns bigint 
 create or replace function cron.unschedule(a text) returns boolean language sql as $$ delete from cron.job where jobname = a returning true $$;
 create or replace function extensions.crypt(a text, b text) returns text language sql immutable as $$ select md5(a || coalesce(b, '')) $$;
 create or replace function extensions.gen_salt(a text) returns text language sql as $$ select md5(random()::text) $$;
+-- Máy thử không có extension http: giả Cloudflare luôn trả "thành công" (để thử phần lọc mã trước khi gửi)
+create or replace function extensions.http_post(a text, b text, c text) returns table(content text) language sql as $$ select '{"success": true}'::text $$;
 create or replace function extensions.unaccent(a text) returns text language sql immutable as $$ select translate(a, 'àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴ', 'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyAAAAAAAAAAAAAAAAAEEEEEEEEEEEIIIIIOOOOOOOOOOOOOOOOOUUUUUUUUUUUYYYYY') $$;
 """)
 # Máy thử không có btree_gist: thay ràng buộc chống trùng bằng trigger báo cùng mã lỗi 23P01

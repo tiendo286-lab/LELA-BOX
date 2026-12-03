@@ -119,5 +119,22 @@ begin
   if msg = 'LOI: Hiện quán nhận đặt qua tin nhắn' and app_pub_info() ->> 'shopPhone' = '0900 000 000' then ok := ok + 1; r := r || 'ĐẠT tắt online + hotline; ';
   else bad := bad + 1; r := r || 'SAI tắt online (' || msg || '); '; end if;
 
+  -- 15. Kiểm mã "Tôi không phải máy" (gọi Cloudflare) TRƯỚC khi khoá chung — không để người lạ làm treo bảng box
+  t := to_jsonb(pg_get_functiondef('public.app_pub_book(jsonb)'::regprocedure));
+  if position('app__captcha_ok' in t #>> '{}') < position('pg_advisory_xact_lock' in t #>> '{}') then ok := ok + 1; r := r || 'ĐẠT kiểm mã trước khi khoá; ';
+  else bad := bad + 1; r := r || 'SAI kiểm mã sau khi khoá; '; end if;
+
+  -- 16. Mã có ký tự lạ (chèn tham số) → từ chối, không gửi đi
+  insert into app_secrets (k, v) values ('turnstile', 'bi-mat-thu') on conflict (k) do update set v = excluded.v;
+  if not app__captcha_ok('abc&secret=khac') then ok := ok + 1; r := r || 'ĐẠT mã lạ bị từ chối; '; else bad := bad + 1; r := r || 'SAI mã lạ lọt; '; end if;
+  delete from app_secrets;
+
+  -- 17. Khách tự đặt bằng SĐT của khách cũ: KHÔNG đổi tên khách cũ, tên gõ vào ghi ở ghi chú phiếu
+  update settings set online_on = true where id = 1;
+  insert into customers (name, phone, tiktok) values ('Khách quen', '0911000020', '') returning id into cid;
+  perform app_pub_book(jsonb_build_object('name', 'abc', 'phone', '0911000020', 'date', d, 'startMin', 1200, 'floor', 2, 'window', false));
+  if (select name from customers where id = cid) = 'Khách quen' and (select note from bookings where customer_id = cid order by created_at desc limit 1) like '%abc%'
+  then ok := ok + 1; r := r || 'ĐẠT giữ tên khách cũ; '; else bad := bad + 1; r := r || 'SAI đổi tên khách cũ (' || (select name from customers where id = cid) || '); '; end if;
+
   raise exception 'REPORT>> % — % đạt, % sai', case when bad = 0 then 'ĐẠT HẾT' else 'CÓ MỤC SAI' end || ' ' || r, ok, bad;
 end $$;

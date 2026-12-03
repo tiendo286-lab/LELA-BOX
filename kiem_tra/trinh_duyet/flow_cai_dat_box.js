@@ -20,6 +20,12 @@ export default async function (h) {
   h.check(h.$('.box-row[data-id="b8"] [data-act="window"]').textContent.includes('Cửa sổ'), 'Box 8 hiện Cửa sổ');
   await h.click('.box-row[data-id="b3"] [data-act="floor"]');
   h.check(h.$('.box-row[data-id="b3"] [data-act="floor"]').textContent.includes('Tầng 2'), 'Box 3 hiện Tầng 2');
+  // Box 12 tạm ngừng rồi đổi tầng: vẫn phải tạm ngừng
+  await h.fill('.box-row[data-id="b12"] input[name="active"]', false);
+  await h.click('.box-row[data-id="b12"] [data-act="save-box"]');
+  await h.click('.box-row[data-id="b12"] [data-act="floor"]');
+  const b12 = (await store().listBoxes({ all: true })).find((b) => b.id === 'b12');
+  h.check(b12.active === false && b12.floor === 1, 'Box 12 đổi tầng mà vẫn tạm ngừng');
   const bx = await store().listBoxes({ all: true });
   h.check(bx.find((b) => b.id === 'b8').window === true && bx.find((b) => b.id === 'b3').floor === 2, 'đã lưu Box 8 cửa sổ, Box 3 tầng 2');
 
@@ -33,7 +39,7 @@ export default async function (h) {
   await h.click('[data-period="2"]');
   await h.click('[data-slot="1200"]');
   h.check(h.$('[data-kind="2-w"]')?.textContent.includes('Còn 1 box'), 'Tầng 2 cửa sổ còn 1 box (Box 8)');
-  h.check(h.$('[data-kind="2-n"]')?.textContent.includes('Còn 6 box'), 'Tầng 2 thường còn 6 box (có Box 3)');
+  h.check(h.$('[data-kind="2-n"]')?.textContent.includes('Còn 5 box'), 'Tầng 2 thường còn 5 box (có Box 3, Box 12 tạm ngừng)');
   await h.click('[data-kind="2-w"]');
   await h.fill('#dat-ten', 'Thu');
   await h.fill('#dat-sdt', '0912345678');

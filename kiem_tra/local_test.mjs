@@ -107,6 +107,14 @@ await t('pubBook ghi kênh link + nhật ký', async () => {
   const k = snap.bookings.find((x) => x.id === v.bookingId);
   eq([k.channel, k.createdBy, v.log[0].action, v.boxId], ['link', 'Khách tự đặt', 'Khách tự đặt qua link', 'b1']);
 });
+await t('pubBook SĐT khách cũ: giữ tên cũ, tên gõ ghi ở phiếu', async () => {
+  const s = await pubStore(); await s.login('u_a');
+  const w = await s.walkIn({ boxId: 'b5', people: 1, name: 'Khách quen', phone: '0911000020' }); await s.checkOut(w.id); await s.logout();
+  await s.pubBook(P({ name: 'abc', phone: '0911 000 020', startMin: 1200, floor: 2, window: false }));
+  await s.login('u_a'); const sn = await s.snapshot(D);
+  const c = sn.customers.find((x) => x.phone === '0911000020'), k = sn.bookings.find((x) => x.customerId === c.id && x.channel === 'link');
+  eq([c.name, /abc/.test(k.note)], ['Khách quen', true]);
+});
 await t('pubBook SĐT +84 trùng', async () => { const s = await pubStore(); await s.pubBook(P()); eq(await msg(() => s.pubBook(P({ phone: '+84 987 654 321', startMin: 1200 }))), 'LOI: Số này đã có lượt đặt, nhắn quán để đổi'); });
 await t('pubBook giờ đã qua', async () => { const s = await pubStore(); eq(await msg(() => s.pubBook(P({ startMin: 840 }))), 'LOI: Giờ này đã qua'); });
 await t('pubBook sát giờ', async () => { const s = await pubStore(); eq(await msg(() => s.pubBook(P({ startMin: 885 }))), 'LOI: Phải đặt trước ít nhất 30 phút'); });

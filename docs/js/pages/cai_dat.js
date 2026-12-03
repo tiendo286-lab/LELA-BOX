@@ -103,6 +103,7 @@ export default async function render(root, ctx) {
   // Đổi tầng / cửa sổ: lưu ngay
   on(root, 'click', '[data-act="floor"], [data-act="window"]', async (e, btn) => {
     const r = btn.closest('.box-row'), b = boxes.find((y) => y.id === r.dataset.id);
+    Object.assign(b, { name: $('[name=name]', r).value, active: $('[name=active]', r).checked });   // theo đúng dòng đang thấy (đừng bật lại box đã tạm ngừng)
     const next = btn.dataset.act === 'floor' ? { floor: Number(b.floor) === 2 ? 1 : 2 } : { window: !b.window };
     try {
       await store.saveBox({ id: b.id, name: b.name, active: b.active, sort: b.sort, floor: b.floor, window: b.window, ...next });
@@ -116,7 +117,7 @@ export default async function render(root, ctx) {
   on(root, 'click', '[data-act="save-box"]', async (e, b) => {
     const x = rowBox(b);
     const cur = boxes.find((y) => y.id === x.id);
-    try { await store.saveBox({ id: x.id, name: x.name, active: x.active, sort: cur.sort, floor: cur.floor, window: cur.window }); toast('Đã lưu'); } catch (err) { showError(err); }
+    try { await store.saveBox({ id: x.id, name: x.name, active: x.active, sort: cur.sort, floor: cur.floor, window: cur.window }); Object.assign(cur, { name: x.name, active: x.active }); toast('Đã lưu'); } catch (err) { showError(err); }
   });
   on(root, 'click', '[data-act="up"], [data-act="down"]', async (e, b) => {
     const x = rowBox(b);
