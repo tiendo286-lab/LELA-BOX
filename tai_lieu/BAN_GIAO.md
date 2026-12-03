@@ -1,6 +1,20 @@
 # Bàn giao — web quản lý box Lela
 
-Cập nhật: 19/11/2026 (phiên 2 — thêm tính tiền + kho thay KiotViet).
+Cập nhật: 03/12/2026 — **đặt chỗ (khách tự đặt qua link) + bảng box theo giờ đã lên web.**
+
+## Tình trạng (03/12/2026)
+
+- Máy chủ cũ `twavnihbqzggvqrftfzj` đã XOÁ (03/12). **Máy chủ mới: Supabase `wpbqnldltmuoondncaac` (LELA BOX, Singapore, cùng tổ chức trả phí với Milano).** Đã chạy thử tự hoàn tác 01+02+03+kiem_tra_03 trên máy chủ thật (22/22 đạt) rồi chạy thật 01 → 02 → 03; `kiem_tra_01` / `02` tự hoàn tác đúng như mong. Việc mỗi phút `lela-tick` (pg_cron) đang chạy. Đã tắt đăng ký tài khoản tự do.
+- **Thứ tự tệp: 01 → 02 → 03.** Chạy lại 02 sau 03 sẽ thu quyền anon của `app_pub_*` → phải chạy lại 03. Tệp SQL mới từ nay là `04_...sql` (01–03 đã chạy, không sửa).
+- Mật khẩu CSDL, khoá service, tài khoản: chỉ lưu trên Mac của anh (`~/.lela_db_pass`, `~/.lela_service`, `~/.lela_tai_khoan`), KHÔNG đưa lên GitHub.
+- Đang bật: Bảng box theo giờ, Khách, Báo cáo (không phần tiền), Cài đặt, trang khách `#/dat`. **Đang ẩn tính tiền / gọi món / hoá đơn / kho** (`docs/js/features.js`, bật lại bằng `?ban=1` khi thử).
+- Ô "Tôi không phải máy" (Cloudflare Turnstile): **anh Tiến bảo làm sau**. Có mã thì điền site key vào `config.js`, secret vào bảng `app_secrets` (k = 'turnstile') bằng SQL — không sửa mã.
+- Thiết kế: `tai_lieu/superpowers/specs/2026-12-03-dat-cho-bang-gio-design.md`; kế hoạch: `tai_lieu/superpowers/plans/2026-12-03-dat-cho-bang-gio.md`.
+- Anh chốt 03/12: phiếu nhân viên ghi cũng giữ tối đa 3 giờ; tạm dừng đặt online 30 phút khi dồn 10 phiếu / 10 phút.
+- Lỗi nhỏ để sau: SĐT "+84 0…" đọc sai; link TikTok / hotline chưa kiểm dạng; nhắc "không chuyển được" luôn ghi "box còn khách"; tạm ngừng box còn lượt đặt xa chưa cảnh báo.
+- Bài thử: `kiem_tra/chay_het.sh` (31 bài giao diện, cột 4–6 của `danh_sach.txt` = giờ / trang / `ban=1`); SQL cục bộ: `kiem_tra/csdl_cuc_bo.py` (pgserver).
+
+## Lịch sử cũ (19–20/11)
 
 ## Tình trạng
 

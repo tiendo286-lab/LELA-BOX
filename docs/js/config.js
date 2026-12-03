@@ -6,9 +6,9 @@ const loc = globalThis.location || { hostname: '', search: '' };
 const ep = (loc.search.match(/[?&]store=(local|supabase)\b/) || [])[1];
 export default {
   store: ep || (/\.github\.io$/.test(loc.hostname) ? 'supabase' : 'local'),
-  supabaseUrl: 'https://twavnihbqzggvqrftfzj.supabase.co',
+  supabaseUrl: 'https://wpbqnldltmuoondncaac.supabase.co',
   // Cloudflare Turnstile (ô "Tôi không phải máy" ở trang khách tự đặt): khoá CÔNG KHAI (site key). Để trống = ẩn ô.
   // Khoá bí mật (secret) chỉ để trên máy chủ (bảng app_secrets), KHÔNG để ở đây.
   turnstileSiteKey: '',
-  anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR3YXZuaWhicXpnZ3ZxcmZ0ZnpqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwNjc0NDAsImV4cCI6MjExMDY0MzQ0MH0.OWBzlSfLAdb8SUzsXWhzH2nSoNB_n4PWiLCWkOnpEec',
+  anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndwYnFubGRsdG11b29uZG5jYWFjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyOTkwNDIsImV4cCI6MjExMTg3NTA0Mn0.R3dacZmfv06Xw-avFCLqXBCMoJ_bfn3LCw_-SukzUgA',
 };
