@@ -90,6 +90,8 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
 
   const sysLog = (v, by, action, detail = '') => { (v.log ||= []).push({ at: clock.now(), by, action, detail }); };
   const bname = (bid) => (st.boxes.find((b) => b.id === bid) || { name: bid }).name;
+  // Quá 10 lượt khách tự đặt trong 10 phút → tạm dừng (giống app__online_paused ở máy chủ)
+  const onlinePaused = () => st.bookings.filter((k) => k.channel === 'link' && clock.now() - k.createdAt < 10 * MIN).length >= 10;
   function runTick() {
     const acts = autoActions(ctx());
     const res = { nha: 0, chuyen: 0, ket: [] };
@@ -117,9 +119,7 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
     async pubBook(p) {
       const s = st.settings, now = clock.now();
       if (s.onlineOn === false) err('LOI', 'Hiện quán nhận đặt qua tin nhắn');
-      const paused = 'Đặt online đang tạm dừng, vui lòng nhắn quán';
-      if (now < (st.onlinePausedUntil || 0)) err('LOI', paused);
-      if (st.bookings.filter((k) => k.channel === 'link' && now - k.createdAt < 10 * MIN).length >= 10) { st.onlinePausedUntil = now + 30 * MIN; save(); err('LOI', paused); }
+      if (onlinePaused()) err('LOI', 'Đặt online đang tạm dừng, vui lòng nhắn quán');
       const name = String(p.name || '').trim(), phone = normPhone(p.phone);
       if (!name) err('LOI', 'Nhập tên của bạn');
       if (phone.length < 10 || phone.length > 11) err('LOI', 'Số điện thoại chưa đúng');
@@ -190,7 +190,7 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
         settings: st.settings, boxes: [...st.boxes].sort((a, b) => a.sort - b.sort), customers: st.customers, bookings: st.bookings,
         visits: st.visits.filter((v) => v.date === date || v.status === 'ngoi'),
         orderStats: orderStatsOf(st),
-        auto: { ket: (st.lastAuto && st.lastAuto.ket) || [], onlinePaused: clock.now() < (st.onlinePausedUntil || 0) },
+        auto: { ket: (st.lastAuto && st.lastAuto.ket) || [], onlinePaused: onlinePaused() },
       });
     },
     async visitsRange(from, to) { return copy(st.visits.filter((v) => v.date >= from && v.date <= to)); },
