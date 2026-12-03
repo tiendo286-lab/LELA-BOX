@@ -62,6 +62,7 @@ const input = (o = {}) => ({ name: 'Minh', phone: '0987654321', date: D, startMi
 await t('checkBooking bước 15 phút hợp lệ', () => eq(checkBooking(input({ startMin: 915 }), ctx([])).error, null));
 await t('checkBooking lệch bước 15', () => eq(checkBooking(input({ startMin: 910 }), ctx([])).error, 'Giờ phải theo bước 15 phút'));
 await t('checkBooking đặt 21:00 cắt còn 120 phút', () => eq(checkBooking(input({ startMin: 1260 }), ctx([])), { error: null, warn: null, durMin: 120 }));
+await t('checkBooking nhân viên ghi 5 giờ → giữ tối đa 3 giờ (anh Tiến 03/12)', () => eq(checkBooking(input({ startMin: 900, durMin: 300 }), ctx([])).durMin, 180));
 await t('checkBooking sau 22:00 bị chặn', () => eq(checkBooking(input({ startMin: 1335 }), ctx([])).error, 'Giờ đến phải từ 08:00 tới 22:00'));
 
 done();

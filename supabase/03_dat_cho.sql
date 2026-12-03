@@ -37,7 +37,13 @@ $$;
 create or replace function public.app__clip_dur() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if new.start_min is not null and new.dur_min is not null then new.dur_min := greatest(15, least(new.dur_min, app__close_min() - new.start_min)); end if;
+  if new.start_min is not null and new.dur_min is not null then
+    -- Phiếu đặt (cả nhân viên ghi) giữ box tối đa hold_min (anh Tiến 03/12); lượt đang ngồi không cắt theo hold_min
+    if TG_TABLE_NAME = 'bookings' then new.dur_min := least(new.dur_min, (select hold_min from settings where id = 1));
+    elsif new.status = 'dat' then new.dur_min := least(new.dur_min, (select hold_min from settings where id = 1));
+    end if;
+    new.dur_min := greatest(15, least(new.dur_min, app__close_min() - new.start_min));
+  end if;
   return new;
 end $$;
 drop trigger if exists bookings_clip on public.bookings;
@@ -72,7 +78,7 @@ begin
   if not coalesce(p_same_time, false) and app__vn_ts(d, sm) < now() then raise exception 'LOI: Giờ này đã qua'; end if;
   if sm % 15 <> 0 or du % 15 <> 0 or du < 15 then raise exception 'LOI: Giờ phải theo bước 15 phút'; end if;
   if sm < om or sm > cm - 60 then raise exception 'LOI: Giờ đến phải từ % tới %', app__fmt_min(om), app__fmt_min(cm - 60); end if;
-  du := least(du, cm - sm);
+  du := least(du, s.hold_min, cm - sm);
   foreach bid in array ids loop
     select * into b from boxes where id = bid;
     if b.id is null or not b.active then raise exception 'LOI: % đang tạm ngừng', coalesce(b.name, bid); end if;
@@ -152,7 +158,9 @@ $$;
 
 create or replace function public.app__online_paused() returns boolean
 language sql stable security definer set search_path = public as $$
-  select count(*) >= 10 from bookings where channel = 'link' and created_at > now() - interval '10 minutes'
+  -- Tạm dừng 30 phút kể từ phiếu link thứ 10 trong vòng 10 phút (tính từ dữ liệu, không cần lưu mốc)
+  select exists (select 1 from bookings k where k.channel = 'link' and k.created_at > now() - interval '30 minutes'
+    and (select count(*) from bookings j where j.channel = 'link' and j.created_at <= k.created_at and j.created_at > k.created_at - interval '10 minutes') >= 10)
 $$;
 
 -- ===== Mã "Tôi không phải máy" (Cloudflare Turnstile). Chưa có secret → bỏ qua. =====

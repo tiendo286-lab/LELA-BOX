@@ -36,7 +36,7 @@ export async function openBooking(ctx, opts = {}) {
   const done = mine.filter((v) => v.status !== 'dat' && v.status !== 'huy');
   const logs = mine.flatMap((v) => (v.log || []).map((l) => ({ ...l, box: (snap.boxes.find((b) => b.id === v.boxId) || {}).name })))
     .sort((a, b) => a.at - b.at);
-  const durs = []; for (let m = 30; m <= 360; m += 30) durs.push(m);
+  const durs = []; for (let m = 30; m <= s.holdMin; m += 30) durs.push(m);   // tối đa giờ giữ box (3 giờ)
   const dl = (m) => (m % 60 ? `${Math.floor(m / 60)}g${String(m % 60).padStart(2, '0')}` : `${m / 60} giờ`);
 
   return new Promise((resolve) => {

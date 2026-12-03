@@ -136,5 +136,22 @@ begin
   if (select name from customers where id = cid) = 'Khách quen' and (select note from bookings where customer_id = cid order by created_at desc limit 1) like '%abc%'
   then ok := ok + 1; r := r || 'ĐẠT giữ tên khách cũ; '; else bad := bad + 1; r := r || 'SAI đổi tên khách cũ (' || (select name from customers where id = cid) || '); '; end if;
 
+  -- 18. Nhân viên ghi 5 giờ → giữ 3 giờ (anh Tiến 03/12: phiếu nhân viên cũng tối đa 3 giờ)
+  perform set_config('request.jwt.claims', as_chu, true);
+  x := app_booking_create(jsonb_build_object('name', 'NV ghi', 'phone', '0911000030', 'date', d, 'startMin', 480, 'durMin', 300, 'boxIds', jsonb_build_array('b6')));
+  if (x -> 'visits' -> 0 ->> 'durMin') = '180' then ok := ok + 1; r := r || 'ĐẠT NV giữ tối đa 3 giờ; '; else bad := bad + 1; r := r || 'SAI NV giữ ' || (x -> 'visits' -> 0 ->> 'durMin') || '; '; end if;
+  perform set_config('request.jwt.claims', '', true);
+
+  -- 19. Tạm dừng đặt online 30 phút sau đợt dồn 10 phiếu / 10 phút
+  update bookings set created_at = now() - interval '1 day' where channel = 'link';
+  insert into customers (name, phone, tiktok) values ('Dồn', '0911000040', '') returning id into cid;
+  for i in 1..10 loop
+    insert into bookings (customer_id, biz_date, start_min, dur_min, people, channel, note, created_by, created_at)
+      values (cid, d + 2, 480 + i * 15, 60, 1, 'link', '', 'thử', now() - interval '20 minutes' - make_interval(secs => i));
+  end loop;
+  msg := app__online_paused()::text;
+  update bookings set created_at = created_at - interval '11 minutes' where customer_id = cid;
+  if msg = 'true' and not app__online_paused() then ok := ok + 1; r := r || 'ĐẠT tạm dừng 30 phút; '; else bad := bad + 1; r := r || 'SAI tạm dừng (' || msg || '); '; end if;
+
   raise exception 'REPORT>> % — % đạt, % sai', case when bad = 0 then 'ĐẠT HẾT' else 'CÓ MỤC SAI' end || ' ' || r, ok, bad;
 end $$;

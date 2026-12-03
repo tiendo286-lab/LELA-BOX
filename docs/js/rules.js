@@ -58,7 +58,8 @@ export function checkBooking(input, ctx) {
   const w = dayWindow(s);
   if (input.startMin % 15 || input.durMin % 15 || input.durMin < 15) return fail('Giờ phải theo bước 15 phút');
   if (input.startMin < w.openMin || input.startMin > w.closeMin - 60) return fail(`Giờ đến phải từ ${fmtMin(w.openMin)} tới ${fmtMin(w.closeMin - 60)}`);
-  const durMin = Math.min(input.durMin, w.closeMin - input.startMin);
+  // Giữ box tối đa holdMin (3 giờ) — cả phiếu nhân viên ghi (anh Tiến 03/12) — và không quá giờ đóng cửa
+  const durMin = Math.min(input.durMin, s.holdMin || input.durMin, w.closeMin - input.startMin);
   for (const id of ids) {
     const b = ctx.boxes.find((x) => x.id === id);
     if (!b || b.active === false) return fail(`${boxName(ctx.boxes, id)} đang tạm ngừng`);

@@ -91,7 +91,11 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
   const sysLog = (v, by, action, detail = '') => { (v.log ||= []).push({ at: clock.now(), by, action, detail }); };
   const bname = (bid) => (st.boxes.find((b) => b.id === bid) || { name: bid }).name;
   // Quá 10 lượt khách tự đặt trong 10 phút → tạm dừng (giống app__online_paused ở máy chủ)
-  const onlinePaused = () => st.bookings.filter((k) => k.channel === 'link' && clock.now() - k.createdAt < 10 * MIN).length >= 10;
+  // Tạm dừng đặt online 30 phút kể từ lúc có ≥10 phiếu link trong 10 phút (tính từ dữ liệu, không cần lưu mốc)
+  const onlinePaused = () => {
+    const link = st.bookings.filter((k) => k.channel === 'link').map((k) => k.createdAt);
+    return link.some((t) => clock.now() - t < 30 * MIN && link.filter((u) => u <= t && t - u < 10 * MIN).length >= 10);
+  };
   function runTick() {
     const acts = autoActions(ctx());
     const res = { nha: 0, chuyen: 0, ket: [] };

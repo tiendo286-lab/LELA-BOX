@@ -150,5 +150,14 @@ await t('dồn dập → tạm dừng đặt online', async () => {
   for (let i = 0; i < 10; i++) await s.pubBook(P({ phone: '09000001' + String(i).padStart(2, '0'), floor: 1, window: false, startMin: times[Math.floor(i / 4)] }));
   eq(await msg(() => s.pubBook(P({ phone: '0933333333' }))), 'LOI: Đặt online đang tạm dừng, vui lòng nhắn quán');
 });
+await t('dồn dập → tạm dừng 30 phút rồi tự mở', async () => {
+  const s = await pubStore();
+  const kinds = [[1, true], [1, true], [1, false], [1, false], [1, false], [1, false], [2, false], [2, false], [2, false], [2, false]];   // còn 2 box tầng 2 thường
+  for (let i = 0; i < 10; i++) await s.pubBook(P({ phone: '09000002' + String(i).padStart(2, '0'), floor: kinds[i][0], window: kinds[i][1], startMin: 1230 }));
+  clock.set(atMs(D, 872 + 20)); const a = await msg(() => s.pubBook(P({ phone: '0933333334', startMin: 1230, floor: 2, window: false })));
+  clock.set(atMs(D, 872 + 31)); const b = await msg(() => s.pubBook(P({ phone: '0933333335', startMin: 1230, floor: 2, window: false })));
+  eq([a, b], ['LOI: Đặt online đang tạm dừng, vui lòng nhắn quán', 'OK']);
+});
+await t('nhân viên ghi 5 giờ → lưu 3 giờ', async () => { const s = await fresh(); const r = await s.createBooking(B({ durMin: 300 })); eq(r.visits.map((v) => v.durMin), [180, 180]); });
 
 done();
