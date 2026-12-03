@@ -83,4 +83,64 @@ await t('giờ mở cửa phải tròn :00 / :30', async () => {
   const s = await fresh('u_chu'); const st = await s.getSettings();
   eq([await code(() => s.saveSettings({ ...st, open: '08:15' })), await code(() => s.saveSettings({ ...st, open: '08:30' }))], ['LOI', 'OK']);
 });
+
+// ===== Đặt chỗ công khai (03/12) =====
+const NOWP = atMs(D, 872); // 14:32
+const pubStore = async () => {
+  clock.set(NOWP); const s = createLocalStore({ storage: mem(), seed: false });
+  await s.login('u_chu');
+  for (const n of [1, 2]) await s.saveBox({ id: 'b' + n, name: 'Box ' + n, active: true, sort: n, floor: 1, window: true });
+  await s.logout(); return s;
+};
+const P = (o = {}) => ({ name: 'Lan', phone: '0987654321', date: D, startMin: 915, floor: 1, window: true, captcha: 'x', ...o });
+const msg = async (fn) => { try { await fn(); return 'OK'; } catch (e) { return `${e.code}: ${e.message}`; } };
+
+await t('saveBox lưu tầng / cửa sổ', async () => {
+  const s = await pubStore(); const b = (await s.listBoxes({ all: true }));
+  eq([b[0].floor, b[0].window, b[6].floor, b[6].window], [1, true, 2, false]);
+});
+await t('pubInfo không cần đăng nhập', async () => { const s = await pubStore(); const i = await s.pubInfo(); eq([i.onlineOn, i.today, i.nowMin, i.open, i.close], [true, D, 872, '08:00', '23:00']); });
+await t('pubBook hợp lệ', async () => { const s = await pubStore(); eq(await s.pubBook(P()), { date: D, startMin: 915, holdTo: '18:15', floor: 1, window: true }); });
+await t('pubBook ghi kênh link + nhật ký', async () => {
+  const s = await pubStore(); await s.pubBook(P()); await s.login('u_a');
+  const snap = await s.snapshot(D); const v = snap.visits.find((x) => x.status === 'dat');
+  const k = snap.bookings.find((x) => x.id === v.bookingId);
+  eq([k.channel, k.createdBy, v.log[0].action, v.boxId], ['link', 'Khách tự đặt', 'Khách tự đặt qua link', 'b1']);
+});
+await t('pubBook SĐT +84 trùng', async () => { const s = await pubStore(); await s.pubBook(P()); eq(await msg(() => s.pubBook(P({ phone: '+84 987 654 321', startMin: 1200 }))), 'LOI: Số này đã có lượt đặt, nhắn quán để đổi'); });
+await t('pubBook giờ đã qua', async () => { const s = await pubStore(); eq(await msg(() => s.pubBook(P({ startMin: 840 }))), 'LOI: Giờ này đã qua'); });
+await t('pubBook sát giờ', async () => { const s = await pubStore(); eq(await msg(() => s.pubBook(P({ startMin: 885 }))), 'LOI: Phải đặt trước ít nhất 30 phút'); });
+await t('pubBook tắt online', async () => {
+  const s = await pubStore(); await s.login('u_chu'); await s.saveSettings({ onlineOn: false }); await s.logout();
+  eq(await msg(() => s.pubBook(P())), 'LOI: Hiện quán nhận đặt qua tin nhắn');
+});
+await t('pubBook hết loại', async () => {
+  const s = await pubStore(); await s.pubBook(P()); await s.pubBook(P({ phone: '0911111111' }));
+  eq(await msg(() => s.pubBook(P({ phone: '0922222222' }))), 'TRUNG: Vừa hết box loại này, chọn loại hoặc giờ khác');
+});
+await t('pubAvail đếm theo loại', async () => {
+  const s = await pubStore(); await s.pubBook(P());
+  eq((await s.pubAvail(D, 915)).slice(0, 2), [{ floor: 1, window: true, left: 1 }, { floor: 1, window: false, left: 4 }]);
+});
+await t('tick nhả + chuyển', async () => {
+  clock.set(atMs(D, 690)); const s = createLocalStore({ storage: mem(), seed: false }); await s.login('u_a');
+  await s.createBooking(B({ boxIds: ['b3'], startMin: 855, people: 1 }));
+  await s.walkIn({ boxId: 'b1', people: 1 });
+  await s.createBooking(B({ phone: '0911111111', boxIds: ['b1'], startMin: 885, people: 1 }));
+  clock.set(NOWP); const r = await s.tick();
+  const snap = await s.snapshot(D);
+  const nha = (await s.visitsRange(D, D)).find((v) => v.boxId === 'b3');
+  const moved = snap.visits.find((v) => v.status === 'dat' && v.startMin === 885);
+  eq([r.nha, r.chuyen, nha.status, nha.log.at(-1).action, moved.boxId, moved.log.at(-1).action], [1, 1, 'vang', 'Tự nhả: quá 15 phút chưa đến', 'b2', 'Tự chuyển từ Box 1 vì còn khách']);
+});
+await t('đặt 21:00 giữ 120 phút', async () => {
+  const s = await fresh(); const r = await s.createBooking(B({ startMin: 1260, boxIds: ['b3'], people: 1 }));
+  eq(r.visits[0].durMin, 120);
+});
+await t('dồn dập → tạm dừng đặt online', async () => {
+  const s = await pubStore(); const times = [915, 1095, 1275];
+  for (let i = 0; i < 10; i++) await s.pubBook(P({ phone: '09000001' + String(i).padStart(2, '0'), floor: 1, window: false, startMin: times[Math.floor(i / 4)] }));
+  eq(await msg(() => s.pubBook(P({ phone: '0933333333' }))), 'LOI: Đặt online đang tạm dừng, vui lòng nhắn quán');
+});
+
 done();

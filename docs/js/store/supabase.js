@@ -45,6 +45,19 @@ export function createSupabaseStore({ supabaseUrl, anonKey }) {
     }
     return j;
   }
+  // Hàm công khai cho trang khách: chỉ khoá anon, không cần đăng nhập
+  async function rpcAnon(fn, args = {}) {
+    const r = await fetch(`${base}/rest/v1/rpc/${fn}`, {
+      method: 'POST', headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify(args),
+    });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) {
+      const m = String((j && (j.message || j.hint)) || `Lỗi máy chủ (${r.status})`);
+      const x = m.match(/^(TRUNG|LOI|QUYEN):\s*(.*)$/s);
+      throw new StoreError(x ? x[1] : 'LOI', x ? x[2] : m);
+    }
+    return j;
+  }
 
   return {
     kind: 'supabase',
@@ -57,6 +70,10 @@ export function createSupabaseStore({ supabaseUrl, anonKey }) {
     listStaff: () => rpc('app_staff_list'),
     saveStaff: (u) => rpc('app_staff_save', { p: u }),
 
+    pubInfo: () => rpcAnon('app_pub_info'),
+    pubAvail: (date, startMin) => rpcAnon('app_pub_avail', { p_date: date, p_start_min: startMin }),
+    pubBook: (p) => rpcAnon('app_pub_book', { p }),
+    tick: () => rpc('app_tick'),
     getSettings: () => rpc('app_settings_get'),
     saveSettings: (s) => rpc('app_settings_save', { p: s }),
     listBoxes: ({ all = false } = {}) => rpc('app_boxes_list', { p_all: all }),

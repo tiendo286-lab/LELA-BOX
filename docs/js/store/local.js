@@ -1,7 +1,7 @@
 // Bản cắm dữ liệu CHẠY THỬ: lưu trong trình duyệt (localStorage). Cùng giao diện với store/supabase.js.
 import * as clock from '../clock.js';
-import { atMs, fromMs, addDays, fmtDur } from '../time.js';
-import { checkBooking, checkCheckIn, clashes, holdRange, extraHours, normPhone, STATUS_LABEL } from '../rules.js';
+import { atMs, fromMs, addDays, fmtDur, fmtMin } from '../time.js';
+import { checkBooking, checkCheckIn, clashes, holdRange, extraHours, normPhone, STATUS_LABEL, holdMinutes, onlineSlots, availByKind, pickBox, autoActions } from '../rules.js';
 import { addSales, ensureSales, addSalesSample, orderStatsOf, SALES_DEFAULTS } from './local_ban.js';
 
 const KEY = 'lelabox.v1';
@@ -14,7 +14,7 @@ const err = (code, message) => { throw new StoreError(code, message); };
 const clashCode = (msg) => (/trùng với|đang có khách/.test(msg) ? 'TRUNG' : 'LOI');
 const copy = (x) => JSON.parse(JSON.stringify(x));
 
-export const DEFAULT_SETTINGS = { open: '08:00', close: '23:00', holdMin: 180, freeMin: 180, graceMin: 10, lateMin: 15, perBox: 3, ...SALES_DEFAULTS };
+export const DEFAULT_SETTINGS = { open: '08:00', close: '23:00', holdMin: 180, freeMin: 180, graceMin: 10, lateMin: 15, perBox: 3, onlineOn: true, moveBeforeMin: 15, shopPhone: '', tiktokUrl: '', ...SALES_DEFAULTS };
 const DEFAULT_STAFF = [
   { id: 'u_chu', name: 'Chủ (thử)', role: 'chu', email: 'chu@vi-du.local' },
   { id: 'u_ql', name: 'Quản lý (thử)', role: 'ql', email: 'ql@vi-du.local' },
@@ -25,7 +25,7 @@ const DEFAULT_STAFF = [
 function baseState() {
   return {
     v: 1, seq: 0, me: null, settings: { ...DEFAULT_SETTINGS }, staff: copy(DEFAULT_STAFF),
-    boxes: Array.from({ length: 12 }, (_, i) => ({ id: 'b' + (i + 1), name: 'Box ' + (i + 1), active: true, sort: i + 1 })),
+    boxes: Array.from({ length: 12 }, (_, i) => ({ id: 'b' + (i + 1), name: 'Box ' + (i + 1), active: true, sort: i + 1, floor: i < 6 ? 1 : 2, window: false })),
     customers: [], bookings: [], visits: [],
   };
 }
@@ -42,6 +42,8 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
   } catch { volatile = true; }
   if (!st) { st = baseState(); if (seed) addSample(st); }
   ensureSales(st);
+  st.settings = { ...DEFAULT_SETTINGS, ...st.settings };
+  st.boxes.forEach((b, i) => { if (b.floor == null) b.floor = i < 6 ? 1 : 2; if (b.window == null) b.window = false; });
   if (salesSeed) addSalesSample(st);
   const save = () => { if (volatile) return; try { storage.setItem(KEY, JSON.stringify(st)); } catch { volatile = true; api.volatile = true; } };
   save();
@@ -86,9 +88,62 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
     res.visit = copy(v); return res;
   }
 
+  const sysLog = (v, by, action, detail = '') => { (v.log ||= []).push({ at: clock.now(), by, action, detail }); };
+  const bname = (bid) => (st.boxes.find((b) => b.id === bid) || { name: bid }).name;
+  function runTick() {
+    const acts = autoActions(ctx());
+    const res = { nha: 0, chuyen: 0, ket: [] };
+    for (const a of acts) {
+      const v = st.visits.find((x) => x.id === a.visitId);
+      if (a.type === 'nha') { v.status = 'vang'; sysLog(v, 'Hệ thống', 'Tự nhả: quá 15 phút chưa đến'); res.nha++; }
+      else if (a.type === 'chuyen') { const from = bname(v.boxId); v.boxId = a.toBoxId; sysLog(v, 'Hệ thống', `Tự chuyển từ ${from} vì còn khách`, `${from} → ${bname(a.toBoxId)}`); res.chuyen++; }
+      else res.ket.push(a.visitId);
+    }
+    st.lastAuto = { at: clock.now(), ket: res.ket };
+    if (acts.length) save();
+    return res;
+  }
+
   const api = {
     volatile,
     kind: 'local',
+
+    // ===== Khách tự đặt (không cần đăng nhập) =====
+    async pubInfo() {
+      const s = st.settings, n = fromMs(clock.now());
+      return { onlineOn: s.onlineOn !== false, open: s.open, close: s.close, shopPhone: s.shopPhone || '', tiktokUrl: s.tiktokUrl || '', today: n.date, nowMin: n.min };
+    },
+    async pubAvail(date, startMin) { runTick(); return availByKind(date, Number(startMin), ctx()); },
+    async pubBook(p) {
+      const s = st.settings, now = clock.now();
+      if (s.onlineOn === false) err('LOI', 'Hiện quán nhận đặt qua tin nhắn');
+      const paused = 'Đặt online đang tạm dừng, vui lòng nhắn quán';
+      if (now < (st.onlinePausedUntil || 0)) err('LOI', paused);
+      if (st.bookings.filter((k) => k.channel === 'link' && now - k.createdAt < 10 * MIN).length >= 10) { st.onlinePausedUntil = now + 30 * MIN; save(); err('LOI', paused); }
+      const name = String(p.name || '').trim(), phone = normPhone(p.phone);
+      if (!name) err('LOI', 'Nhập tên của bạn');
+      if (phone.length < 10 || phone.length > 11) err('LOI', 'Số điện thoại chưa đúng');
+      const date = String(p.date), startMin = Number(p.startMin), start = atMs(date, startMin);
+      if (start < now) err('LOI', 'Giờ này đã qua');
+      if (start < now + 30 * MIN) err('LOI', 'Phải đặt trước ít nhất 30 phút');
+      if (date > addDays(fromMs(now).date, 6)) err('LOI', 'Chỉ đặt trước tối đa 7 ngày');
+      if (!onlineSlots(date, ctx()).includes(startMin)) err('LOI', 'Giờ này quán không nhận đặt online');
+      runTick();
+      const dup = live().some((v) => v.status === 'dat' && v.customerId && normPhone((st.customers.find((c) => c.id === v.customerId) || {}).phone) === phone);
+      if (dup) err('LOI', 'Số này đã có lượt đặt, nhắn quán để đổi');
+      const want = { floor: Number(p.floor) === 2 ? 2 : 1, window: !!p.window };
+      const durMin = holdMinutes(startMin, s);
+      const boxId = pickBox(date, startMin, durMin, want, ctx());
+      if (!boxId) err('TRUNG', 'Vừa hết box loại này, chọn loại hoặc giờ khác');
+      const c = upsertCustomer({ name, phone });
+      const k = { id: id(), customerId: c.id, date, startMin, durMin, people: 1, channel: 'link', note: '', createdBy: 'Khách tự đặt', createdAt: now, wantFloor: want.floor, wantWindow: want.window };
+      st.bookings.push(k);
+      const v = { id: id(), bookingId: k.id, boxId, customerId: c.id, status: 'dat', date, startMin, durMin, inAt: null, outAt: null, people: 1, wantFloor: want.floor, wantWindow: want.window, log: [] };
+      sysLog(v, 'Khách tự đặt', 'Khách tự đặt qua link', `${want.floor === 2 ? 'Tầng 2' : 'Tầng 1'} · ${want.window ? 'cửa sổ' : 'thường'}`);
+      st.visits.push(v); save();
+      return { date, startMin, holdTo: fmtMin(startMin + durMin), floor: want.floor, window: want.window };
+    },
+    async tick() { return runTick(); },
 
     async me() { return me() && copy(me()); },
     async login(userId) { if (!st.staff.some((u) => u.id === userId)) err('LOI', 'Không có người này'); st.me = userId; save(); return copy(me()); },
@@ -108,7 +163,8 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
     async saveSettings(s) {
       needChu();
       const n = { ...st.settings, ...s };
-      for (const k of ['holdMin', 'freeMin', 'graceMin', 'lateMin', 'perBox', 'extraPrice', 'minPerPerson', 'noOrderMin']) n[k] = Number(n[k]);
+      for (const k of ['holdMin', 'freeMin', 'graceMin', 'lateMin', 'perBox', 'extraPrice', 'minPerPerson', 'noOrderMin', 'moveBeforeMin']) n[k] = Number(n[k]);
+      n.onlineOn = n.onlineOn !== false && n.onlineOn !== 'false'; n.shopPhone = String(n.shopPhone || '').trim(); n.tiktokUrl = String(n.tiktokUrl || '').trim();
       n.paper = String(n.paper); n.shopName = String(n.shopName || '').trim() || 'Lela Box'; n.billFooter = String(n.billFooter || '').trim();
       if (!Number.isInteger(n.extraPrice) || n.extraPrice < 0 || !(n.minPerPerson >= 0 && n.minPerPerson <= 5) || !(n.noOrderMin >= 0) || !['58', '80'].includes(n.paper)) err('LOI', 'Số chưa hợp lệ');
       if (!/^\d{2}:(00|30)$/.test(n.open) || !/^\d{2}:(00|30)$/.test(n.close)) err('LOI', 'Giờ mở / đóng cửa phải tròn giờ hoặc rưỡi (vd 08:00, 08:30)');
@@ -122,16 +178,19 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       needChu();
       if (!String(b.name || '').trim()) err('LOI', 'Nhập tên box');
       const cur = b.id && st.boxes.find((x) => x.id === b.id);
-      if (cur) Object.assign(cur, { name: b.name.trim(), active: b.active !== false, sort: Number(b.sort ?? cur.sort) });
-      else st.boxes.push({ id: id(), name: b.name.trim(), active: b.active !== false, sort: Math.max(0, ...st.boxes.map((x) => x.sort)) + 1 });
+      const fw = (x) => ({ floor: Number(b.floor ?? x.floor ?? 1) === 2 ? 2 : 1, window: b.window != null ? !!b.window : !!x.window });
+      if (cur) Object.assign(cur, { name: b.name.trim(), active: b.active !== false, sort: Number(b.sort ?? cur.sort), ...fw(cur) });
+      else st.boxes.push({ id: id(), name: b.name.trim(), active: b.active !== false, sort: Math.max(0, ...st.boxes.map((x) => x.sort)) + 1, ...fw({}) });
       save(); return copy(st.boxes);
     },
 
     async snapshot(date) {
+      runTick();
       return copy({
         settings: st.settings, boxes: [...st.boxes].sort((a, b) => a.sort - b.sort), customers: st.customers, bookings: st.bookings,
         visits: st.visits.filter((v) => v.date === date || v.status === 'ngoi'),
         orderStats: orderStatsOf(st),
+        auto: { ket: (st.lastAuto && st.lastAuto.ket) || [], onlinePaused: clock.now() < (st.onlinePausedUntil || 0) },
       });
     },
     async visitsRange(from, to) { return copy(st.visits.filter((v) => v.date >= from && v.date <= to)); },
@@ -141,7 +200,7 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       const r = checkBooking(input, ctx());
       if (r.error) err(clashCode(r.error), r.error);
       const c = upsertCustomer(input);
-      const k = { id: id(), customerId: c.id, date: input.date, startMin: input.startMin, durMin: input.durMin, people: Number(input.people) || 1, channel: input.channel || 'tiktok', note: input.note || '', createdBy: needMe().name, createdAt: clock.now() };
+      const k = { id: id(), customerId: c.id, date: input.date, startMin: input.startMin, durMin: r.durMin, people: Number(input.people) || 1, channel: input.channel || 'tiktok', note: input.note || '', createdBy: needMe().name, createdAt: clock.now() };
       st.bookings.push(k);
       const ppl = splitPeople(k.people, input.boxIds.length);
       const vs = input.boxIds.map((boxId, i) => {
@@ -163,7 +222,7 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       const r = checkBooking(input, ctx({ ignoreVisitIds: open.map((v) => v.id), now: ctxNow }));
       if (r.error) err(clashCode(r.error), r.error);
       const c = upsertCustomer(input);
-      Object.assign(k, { customerId: c.id, date: input.date, startMin: input.startMin, durMin: input.durMin, people: Number(input.people) || 1, channel: input.channel || k.channel, note: input.note || '' });
+      Object.assign(k, { customerId: c.id, date: input.date, startMin: input.startMin, durMin: r.durMin, people: Number(input.people) || 1, channel: input.channel || k.channel, note: input.note || '' });
       const ppl = splitPeople(k.people, input.boxIds.length);
       input.boxIds.forEach((boxId, i) => {
         let v = open.find((x) => x.boxId === boxId);
