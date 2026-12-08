@@ -388,3 +388,4 @@ h2, h3, nav.tabs a, .pill, .st-badge { letter-spacing: .02em; }
   .bb-days .day-n { padding: 2px 10px; }
   .bb-range > .muted { display: none; }
 }
+.bar-side { overflow: hidden; box-sizing: border-box; }

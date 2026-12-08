@@ -126,8 +126,15 @@ export default async function render(root, ctx) {
       if (!side) return;
       side.hidden = !narrow;
       if (!narrow) return;
-      const end = b.offsetLeft + b.offsetWidth, room = b.parentElement.clientWidth;
-      side.style.left = end + side.offsetWidth + 8 > room ? `${Math.max(0, b.offsetLeft - side.offsetWidth - 6)}px` : `${end}px`;
+      // Chỗ trống bên phải / bên trái tới thanh kế bên (thanh nét đứt "còn giờ miễn phí" thì được đè lên); thiếu chỗ thì cắt chữ, chật quá thì ẩn
+      side.style.maxWidth = '';
+      const a = b.offsetLeft, end = a + b.offsetWidth, others = [...b.parentElement.querySelectorAll('.bar')].filter((x) => x !== b && !x.classList.contains('k-left'));
+      const rightTo = Math.min(b.parentElement.clientWidth, ...others.filter((x) => x.offsetLeft >= end - 1).map((x) => x.offsetLeft));
+      const leftFrom = Math.max(0, ...others.filter((x) => x.offsetLeft + x.offsetWidth <= a + 1).map((x) => x.offsetLeft + x.offsetWidth));
+      const w = side.offsetWidth, rRoom = rightTo - end - 10, lRoom = a - leftFrom - 10;
+      if (w <= rRoom || (rRoom >= 64 && rRoom >= lRoom)) { side.style.left = `${end}px`; if (w > rRoom) side.style.maxWidth = `${rRoom}px`; }
+      else if (lRoom >= 64) { const ww = Math.min(w, lRoom); side.style.maxWidth = `${ww}px`; side.style.left = `${a - ww - 12}px`; }
+      else side.hidden = true;
     });
   }
 
