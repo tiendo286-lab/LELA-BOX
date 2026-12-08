@@ -107,10 +107,9 @@ export default async function render(root, ctx) {
   function stickText() {
     const sc = $('.grid-scroll', root), nm = $('.tl-name', root);
     if (!sc || !nm) return;
-    const from = sc.scrollLeft + nm.offsetWidth;
+    const from = nm.getBoundingClientRect().right;   // mép phải cột tên box (đứng yên khi vuốt)
     root.querySelectorAll('.lane .bar').forEach((b) => {
-      const start = b.parentElement.offsetLeft + b.offsetLeft;
-      const shift = Math.max(0, Math.min(from - start + 6, b.offsetWidth - 72));
+      const shift = Math.max(0, Math.min(from - b.getBoundingClientRect().left + 4, b.offsetWidth - 72));
       b.style.paddingLeft = shift > 0 ? `${8 + shift}px` : '';
     });
   }
