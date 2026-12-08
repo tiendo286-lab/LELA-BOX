@@ -303,3 +303,9 @@ input, select, textarea { border-color: #cfded6; }
 .login-foot { margin: auto 0 0; padding: 20px; text-align: center; font-size: 13px; color: var(--muted); }
 .rep-top .ranges { flex: 1 1 320px; flex-wrap: nowrap; }
 .rep-top .ranges > button { flex: 1 1 0; min-width: 0; }
+
+/* Phông chữ giống web Milano (08/12): Be Vietnam Pro cho chữ, Playfair Display cho tiêu đề + tên quán */
+html, body { font-family: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.45; }
+button, input, select, textarea { font-family: inherit; }
+h1, .topbar .brand, .login-hero h1, .dat-head h1 { font-family: 'Playfair Display', Georgia, serif; letter-spacing: .04em; }
+h2, h3, nav.tabs a, .pill, .st-badge { letter-spacing: .02em; }
