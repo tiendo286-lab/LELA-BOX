@@ -55,6 +55,10 @@ export default async function (h) {
   await h.waitFor('.sheet #f-phieu');
   h.check(h.$$('.sheet .bx.busy').some((e) => e.textContent.includes('Có khách giờ này')) && h.$('.sheet .bx.on')?.textContent.includes('Box 9'), 'ô box: bận ghi Có khách giờ này, box đã chọn tô đậm');
   h.check(h.$('.sheet select[name="start"]')?.value === '1140' && h.$('.sheet input[name="box"][value="b9"]')?.checked, 'phiếu đặt sẵn Box 9, 19:00');
+  const opts = () => h.$$('.sheet select[name="start"] option').map((o) => o.value);
+  h.check(opts()[0] === '885' && !opts().includes('870'), 'hôm nay (14:32): giờ đến bắt đầu 14:45, không hiện giờ đã qua');
+  await h.fill('.sheet select[name="date"]', '2026-11-20');
+  h.check(opts()[0] === '480' && opts().includes('1140'), 'ngày mai: hiện đủ giờ từ 08:00');
   await h.click('.sheet [data-act="close"]');
 
   // Bấm thanh đặt → khung lượt, Khách vào

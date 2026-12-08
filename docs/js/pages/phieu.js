@@ -22,12 +22,15 @@ export async function openBooking(ctx, opts = {}) {
   }
   const cust = booking ? snap.customers.find((c) => c.id === booking.customerId) || {} : opts.customer || {};
   const openVisits = mine.filter((v) => v.status === 'dat');
+  const nowMin = fromMs(ctx.now()).min;
+  const startsOf = (d) => slots(s, 15).filter((m) => m <= dayWindow(s).closeMin - 60)
+    .filter((m) => d !== today || m > nowMin || (booking && booking.date === d && booking.startMin === m));
   const days = Array.from({ length: 7 }, (_, i) => addDays(today, i));
   const f0 = {
     name: cust.name || '', phone: cust.phone || '', tiktok: cust.tiktok || '',
     channel: booking ? booking.channel : 'tiktok',
-    date: booking ? booking.date : opts.date || today,
-    startMin: booking ? booking.startMin : opts.startMin ?? slots(s)[0],
+    date: booking ? booking.date : opts.date || (startsOf(today).length ? today : addDays(today, 1)),
+    startMin: booking ? booking.startMin : opts.startMin ?? null,
     durMin: booking ? booking.durMin : opts.durMin || s.holdMin,
     people: booking ? booking.people : opts.people || 1,
     boxIds: booking ? openVisits.map((v) => v.boxId) : opts.boxIds || [],
@@ -36,6 +39,10 @@ export async function openBooking(ctx, opts = {}) {
   const done = mine.filter((v) => v.status !== 'dat' && v.status !== 'huy');
   const logs = mine.flatMap((v) => (v.log || []).map((l) => ({ ...l, box: (snap.boxes.find((b) => b.id === v.boxId) || {}).name })))
     .sort((a, b) => a.at - b.at);
+  const startOpts = (d, sel) => {
+    const list = startsOf(d);
+    return list.length ? html`${list.map((m) => html`<option value="${m}" ${m === sel ? 'selected' : ''}>${fmtMin(m)}</option>`)}` : html`<option value="">Hết giờ đặt hôm nay</option>`;
+  };
   const durs = []; for (let m = 30; m <= s.holdMin; m += 30) durs.push(m);   // tối đa giờ giữ box (3 giờ)
   const dl = (m) => (m % 60 ? `${Math.floor(m / 60)}g${String(m % 60).padStart(2, '0')}` : `${m / 60} giờ`);
 
@@ -53,7 +60,7 @@ export async function openBooking(ctx, opts = {}) {
           <label><input type="radio" name="channel" value="${v}" ${v === f0.channel ? 'checked' : ''}><span>${t}</span></label>`)}</div>
         <div class="row">
           <label>Ngày<select name="date">${days.map((d) => html`<option value="${d}" ${d === f0.date ? 'selected' : ''}>${fmtDay(d)}</option>`)}</select></label>
-          <label>Giờ đến<select name="start">${slots(s, 15).filter((m) => m <= dayWindow(s).closeMin - 60).map((m) => html`<option value="${m}" ${m === f0.startMin ? 'selected' : ''}>${fmtMin(m)}</option>`)}</select></label>
+          <label>Giờ đến<select name="start">${startOpts(f0.date, f0.startMin)}</select></label>
           <label>Giữ box<select name="dur">${durs.map((m) => html`<option value="${m}" ${m === f0.durMin ? 'selected' : ''}>${dl(m)}</option>`)}</select></label>
           <label>Số người<input name="people" type="number" min="1" max="${s.perBox * 3}" value="${f0.people}"></label>
         </div>
@@ -108,7 +115,7 @@ export async function openBooking(ctx, opts = {}) {
 
     f.addEventListener('input', async (e) => {
       if (e.target.name === 'box') { if (e.target.checked) picked.add(e.target.value); else picked.delete(e.target.value); drawBoxes(); validate(); return; }
-      if (e.target.name === 'date') return reload();
+      if (e.target.name === 'date') { const cur = Number(f.start.value); f.start.innerHTML = str(startOpts(f.date.value, cur)); return reload(); }
       if (['start', 'dur'].includes(e.target.name)) drawBoxes();
       validate();
     });
