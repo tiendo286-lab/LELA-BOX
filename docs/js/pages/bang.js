@@ -109,7 +109,7 @@ export default async function render(root, ctx) {
     if (!sc || !nm) return;
     const from = nm.getBoundingClientRect().right;   // mép phải cột tên box (đứng yên khi vuốt)
     root.querySelectorAll('.lane .bar').forEach((b) => {
-      const shift = Math.max(0, Math.min(from - b.getBoundingClientRect().left + 4, b.offsetWidth - 72));
+      const shift = Math.max(0, Math.min(from - b.getBoundingClientRect().left + 4, b.offsetWidth - 44));   // phần thấy được ngắn: chữ vẫn bắt đầu ở mép, cắt "…"
       b.style.paddingLeft = shift > 0 ? `${8 + shift}px` : '';
     });
   }
@@ -151,7 +151,8 @@ export default async function render(root, ctx) {
     const sg = suggestWalkIn(cctx()), btn = $('#btn-walk', root);
     btn.disabled = !sg;
     btn.dataset.box = sg ? sg.boxId : '';
-    btn.textContent = sg ? `+ Khách vào (${(live0.boxes.find((b) => b.id === sg.boxId) || {}).name})` : 'Hết box trống';
+    // Điện thoại: ẩn "(Box …)" cho nút gọn một dòng (bấm vào vẫn chọn sẵn box đó)
+    btn.innerHTML = sg ? str(html`+ Khách vào<span class="bw-box"> (${(live0.boxes.find((b) => b.id === sg.boxId) || {}).name})</span>`) : 'Hết box trống';
   }
 
   async function draw() {
