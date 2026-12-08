@@ -22,7 +22,7 @@ export default async function (h) {
   h.check(!!bar('b3', 'warn'), 'Box 3 cam (còn 8 phút)');
   h.check(!!bar('b6', 'over'), 'Box 6 đỏ quá giờ');
   h.check(bar('b4', 'book')?.textContent.includes('Khách mẫu'), 'Box 4 thanh đặt có tên khách');
-  h.check(!!bar('b7', 'gone'), 'Box 7 tự nhả → thanh gạch');
+  h.check(!!bar('b7', 'gone'), 'Box 7 tự nhả → thanh đỏ');
   h.check(h.has('Box 7 tự nhả lúc 14:32'), 'nhắc tự nhả');
   h.check(!h.has('chưa gọi món'), 'không nhắc gọi món khi ẩn tính tiền');
   h.check(!!h.$('.now-line'), 'có vạch bây giờ');
@@ -114,7 +114,7 @@ export default async function (h) {
   if (innerWidth <= 500) { const r = h.$('#bb-prev').getBoundingClientRect(), bx = h.$('#bb-days').getBoundingClientRect(); h.check(r.left >= bx.left - 1 && r.right <= bx.right + 1, 'điện thoại: nút Ngày trước vẫn thấy khi xem ngày đã qua'); }
   await h.click('#bb-prev'); await h.click('#bb-prev');
   h.check(h.has('Thứ 2, 16/11: 4 lượt đã về · 1 không đến'), '16/11: 4 lượt đã về · 1 không đến');
-  h.check(!!bar('b9', 'gone'), '16/11: Box 9 không đến → thanh gạch');
+  h.check(!!bar('b9', 'gone'), '16/11: Box 9 không đến → thanh đỏ');
   // Bấm chỗ trống ngày đã qua: không mở phiếu, báo đã qua
   await clickAt('b5', 720);
   h.check(!h.$('.sheet') && h.has('Ngày này đã qua'), 'bấm chỗ trống ngày đã qua: báo Ngày này đã qua, không mở phiếu');

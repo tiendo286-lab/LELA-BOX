@@ -13,7 +13,7 @@ import { fmtMoney } from '../money.js';
 import { FEATURES } from '../features.js';
 
 const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-const LEGEND = [['sit', 'Đang ngồi'], ['left', 'Còn trong 3 giờ miễn phí'], ['warn', 'Sắp hết 3 giờ'], ['over', 'Quá giờ'], ['book', 'Đã đặt (giữ box)'], ['done', 'Đã về / tự nhả'], ['hint', 'Gợi ý cho khách vãng lai']];
+const LEGEND = [['sit', 'Đang ngồi'], ['left', 'Còn trong 3 giờ miễn phí'], ['warn', 'Sắp hết 3 giờ'], ['over', 'Quá giờ'], ['book', 'Đã đặt (giữ box)'], ['late', 'Đặt mà chưa đến / không đến'], ['done', 'Đã về'], ['hint', 'Gợi ý cho khách vãng lai']];
 const HELP = 'Khách không đặt trước: bấm Khách vào rồi chọn box. Bấm vào thanh để xem / cho khách vào, về; bấm chỗ trống để ghi phiếu. Bảng tự cập nhật mỗi 30 giây.';
 const dm = (iso) => `${Number(iso.slice(8, 10))}/${Number(iso.slice(5, 7))}`;
 const dowOf = (iso) => DOW[new Date(iso + 'T00:00:00Z').getUTCDay()];

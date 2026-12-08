@@ -11,7 +11,7 @@ export function axis(s) {
 }
 
 // kind: sit (đang ngồi) · left (phần còn trong giờ miễn phí, nét đứt) · warn (còn ≤15 phút) · over (quá giờ)
-//       book (đã đặt, giữ box) · done (đã về) · gone (không đến / tự nhả)
+//       book (đã đặt, giữ box) · late (đã qua giờ hẹn, chưa đến) · done (đã về) · gone (không đến / tự nhả)
 // label(v): chữ cho thanh đặt trước (tên khách · kênh); không có thì để trống.
 export function bars(visits, box, date, now, s, label = () => '') {
   const n = fromMs(now), out = [];
@@ -30,7 +30,10 @@ export function bars(visits, box, date, now, s, label = () => '') {
       continue;
     }
     if (v.date !== date) continue;
-    if (v.status === 'dat') add(v, 'book', v.startMin, v.startMin + v.durMin, label(v));
+    if (v.status === 'dat') {
+      const late = date === n.date && n.min > v.startMin;
+      add(v, late ? 'late' : 'book', v.startMin, v.startMin + v.durMin, late ? ['Chưa đến', label(v)].filter(Boolean).join(' · ') : label(v));
+    }
     else if (v.status === 've' && v.inAt && v.outAt) {
       const a = Math.max(0, Math.round((v.inAt - atMs(date, 0)) / MIN)), b = Math.round((v.outAt - atMs(date, 0)) / MIN);
       add(v, 'done', a, b, `Về ${fmtMin(fromMs(v.outAt).min)}`);

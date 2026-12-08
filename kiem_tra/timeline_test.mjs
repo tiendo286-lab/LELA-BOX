@@ -16,6 +16,8 @@ await t('quá 3 giờ → xanh 3 giờ + đỏ tới bây giờ', () => eq(k(bar
 await t('còn 13 phút → cam rồi nét đứt', () => eq(k(bars([ngoi(705)], box, D, NOW, S)), [['warn', 705, 872], ['left', 872, 885]]));
 await t('còn 13 phút ghi số phút', () => eq(bars([ngoi(705, { people: 1 })], box, D, NOW, S)[0].text, 'Vào 11:45 · còn 13 phút'));
 await t('đã đặt → xanh dương theo giờ giữ', () => eq(k(bars([{ id: 'v2', boxId: 'b1', status: 'dat', date: D, startMin: 1140, durMin: 180 }], box, D, NOW, S)), [['book', 1140, 1320]]));
+await t('đã qua giờ hẹn mà chưa đến → đỏ "Chưa đến"', () => eq(bars([{ id: 'v5', boxId: 'b1', status: 'dat', date: D, startMin: 865, durMin: 180 }], box, D, NOW, S, () => 'Lan').map((b) => [b.kind, b.fromMin, b.toMin, b.text]), [['late', 865, 1045, 'Chưa đến · Lan']]));
+await t('đặt ngày mai cùng giờ → vẫn xanh dương', () => eq(k(bars([{ id: 'v6', boxId: 'b1', status: 'dat', date: '2026-11-20', startMin: 600, durMin: 180 }], box, '2026-11-20', NOW, S)), [['book', 600, 780]]));
 await t('đã về → xám', () => eq(bars([{ id: 'v3', boxId: 'b1', status: 've', date: D, inAt: atMs(D, 570), outAt: atMs(D, 720) }], box, D, NOW, S).map((b) => [b.kind, b.fromMin, b.toMin, b.text]), [['done', 570, 720, 'Về 12:00']]));
 await t('tự nhả → gạch', () => {
   const v = { id: 'v4', boxId: 'b1', status: 'vang', date: D, startMin: 855, durMin: 180, log: [{ at: atMs(D, 871), by: 'Hệ thống', action: 'Tự nhả: quá 15 phút chưa đến' }] };
