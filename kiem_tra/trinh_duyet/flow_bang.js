@@ -1,6 +1,8 @@
 // Bảng box theo giờ lúc 14:32 với dữ liệu mẫu:
 // Box 2 ngồi 2g10 · Box 3 ngồi 2g52 (còn 8 phút) · Box 6 ngồi 3g20 (quá giờ) · Box 7 đặt 14:00 (trễ 32' → web tự nhả) · Box 4+5 đặt 16:30
-const OPEN = 480, CLOSE = 1380, NOW = 872;
+// Hôm nay mặc định thu gọn giờ đã qua (từ 11:00) → đọc trục giờ đang vẽ từ nhãn giờ đầu / cuối
+const NOW = 872;
+const mOf = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 export default async function (h) {
   await h.go('#/bang');
   await h.waitFor('.lane[data-box]');
@@ -8,7 +10,8 @@ export default async function (h) {
   const bar = (id, k) => h.$(`.lane[data-box="${id}"] .bar.k-${k}`);
   // Bấm vào chỗ trống của một dòng ở phút m
   const clickAt = async (id, m) => {
-    const el = lane(id), r = el.getBoundingClientRect();
+    const el = lane(id), r = el.getBoundingClientRect(), tk = h.$$('.tick').map((e) => mOf(e.textContent.trim()));
+    const OPEN = tk[0], CLOSE = tk[tk.length - 1];
     const x = r.left + r.width * (m - OPEN) / (CLOSE - OPEN);
     el.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: r.top + r.height / 2 }));
     await h.settle();
@@ -26,7 +29,30 @@ export default async function (h) {
   h.check(h.has('Box 7 tự nhả lúc 14:32'), 'nhắc tự nhả');
   h.check(!h.has('chưa gọi món'), 'không nhắc gọi món khi ẩn tính tiền');
   h.check(!!h.$('.now-line'), 'có vạch bây giờ');
-  h.check(!!h.$('.bar.k-hint'), 'có thanh gợi ý vàng');
+  h.check(!h.$('.bar.k-hint'), 'bỏ thanh gợi ý vàng (ô trắng là trống)');
+  h.check(h.has('Trống: bấm để cho khách vào'), 'chú thích: ô trắng là trống');
+  // Chữ 2 dòng: tên / giờ · kênh
+  h.check(bar('b4', 'book')?.querySelector('b')?.textContent === 'Khách mẫu 2' && bar('b4', 'book')?.querySelector('small')?.textContent.startsWith('16:30'), 'thanh đặt 2 dòng: tên / 16:30 · kênh');
+  h.check(bar('b2', 'sit')?.querySelector('small')?.textContent.startsWith('vào 12:22'), 'thanh đang ngồi dòng dưới: vào 12:22');
+  // Thanh hẹp (Box 7 tự nhả 15 phút): chữ hiện bên cạnh
+  const side7 = h.$('.lane[data-box="b7"] .bar-side');
+  h.check(bar('b7', 'gone')?.classList.contains('narrow') && side7 && !side7.hidden && side7.textContent.includes('Tự nhả'), 'thanh hẹp: chữ "Tự nhả" hiện bên cạnh');
+  h.check(h.$('.lane[data-box="b4"] .bar-side')?.hidden, 'thanh đủ rộng: không hiện nhãn bên cạnh');
+  // Hôm nay thu gọn giờ đã qua: bắt đầu 11:00 (14:32 − 3 tiếng), có nút Cả ngày
+  h.check(h.$('.tick')?.textContent.trim() === '11:00' && !h.$('#bb-range').hidden, 'Hôm nay: trục giờ bắt đầu 11:00');
+  await h.click('[data-full="1"]');
+  h.check(h.$('.tick')?.textContent.trim() === '08:00' && h.$('[data-full="1"]').classList.contains('on'), 'bấm Cả ngày → từ 08:00');
+  await h.click('[data-full="0"]');
+  h.check(h.$('.tick')?.textContent.trim() === '11:00', 'bấm lại → thu gọn từ 11:00');
+  if (innerWidth <= 500) {
+    const g = h.$('.grid-scroll'), ln = h.$('.lane');
+    h.check(ln.offsetWidth >= 12 * 120 - 2, 'điện thoại: mỗi giờ rộng 120px (' + ln.offsetWidth + ')');
+    h.check(g.scrollLeft > 0, 'điện thoại: tự cuộn tới giờ hiện tại (' + g.scrollLeft + ')');
+    const nl = h.$('.now-line').getBoundingClientRect(), gr = g.getBoundingClientRect();
+    h.check(nl.left > gr.left && nl.left < gr.right, 'điện thoại: thấy vạch bây giờ trong khung');
+  }
+  // Số lượt đặt dưới mỗi ngày
+  h.check(/^\d+ đặt$/.test(h.$('[data-date="2026-11-19"] small')?.textContent || ''), 'ô Hôm nay ghi số lượt đặt (' + h.$('[data-date="2026-11-19"] small')?.textContent + ')');
 
   // Khách vào (không đặt trước): nút Khách vào, chọn box nào cũng được
   const sug = h.$('#btn-walk');
@@ -90,14 +116,14 @@ export default async function (h) {
 
   // Xem ngày mai: không có vạch bây giờ, không có gợi ý
   await h.click('[data-date="2026-11-20"]');
-  h.check(!h.$('.now-line') && !h.$('.bar.k-hint'), 'ngày khác: không vạch bây giờ, không gợi ý');
+  h.check(!h.$('.now-line') && !h.$('#bb-range:not([hidden])') && h.$('.tick')?.textContent.trim() === '08:00', 'ngày khác: không vạch bây giờ, xem cả ngày từ 08:00');
   const sc = h.$('.grid-scroll');
   if (innerWidth <= 500) h.check(sc && sc.scrollWidth > sc.clientWidth, 'điện thoại: lưới cuộn ngang trong khung');
 
   // Đủ 7 ngày: Hôm nay + 6 ngày sau, một hàng (điện thoại cuộn ngang trong khung)
   const days = h.$$('[data-date]').map((e) => e.dataset.date);
   h.check(days.length === 7 && days[0] === '2026-11-19' && days[6] === '2026-11-25', 'hàng nút đủ 7 ngày: 19/11 → 25/11 (' + days.join(',') + ')');
-  h.check(h.$('[data-date="2026-11-19"]')?.textContent.trim() === 'Hôm nay', 'nút đầu là Hôm nay');
+  h.check(h.$('[data-date="2026-11-19"] b')?.textContent.trim() === 'Hôm nay', 'nút đầu là Hôm nay');
   const tops = new Set(h.$$('#bb-days > *').map((e) => e.offsetTop));
   h.check(tops.size === 1, 'nút ngày nằm trên một hàng');
   h.noOverflow('(hàng 7 ngày)');
@@ -108,7 +134,7 @@ export default async function (h) {
   await h.click('#bb-prev');
   h.check(h.has('Thứ 4, 18/11: 4 lượt đã về · 0 không đến'), 'hôm qua: tóm tắt 4 lượt đã về · 0 không đến');
   h.check(h.$$('.bar.k-done').length === 4, 'hôm qua: 4 thanh xám Đã về');
-  h.check(!h.$('.now-line') && !h.$('.bar.k-hint') && !h.$('.bar.k-sit'), 'ngày đã qua: không vạch bây giờ, không gợi ý, không thanh đang ngồi');
+  h.check(!h.$('.now-line') && !h.$('.bar.k-sit'), 'ngày đã qua: không vạch bây giờ, không thanh đang ngồi');
   const chip = h.$('#bb-days .day.on');
   h.check(chip && chip.textContent.includes('18/11') && chip.nextElementSibling?.dataset.date === '2026-11-19', 'ngày đã qua tô đậm, đứng ngay trước Hôm nay');
   if (innerWidth <= 500) { const r = h.$('#bb-prev').getBoundingClientRect(), bx = h.$('#bb-days').getBoundingClientRect(); h.check(r.left >= bx.left - 1 && r.right <= bx.right + 1, 'điện thoại: nút Ngày trước vẫn thấy khi xem ngày đã qua'); }

@@ -111,14 +111,13 @@ h2 { font-size: 17px; margin: 0; }
 .k-gone { background: #d92d20; color: #fff; font-weight: 600; }
 .k-late { background: #d92d20; color: #fff; font-weight: 600; background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.18) 0 6px, transparent 6px 12px); }
 .k-hint { background: #fff7e0; color: #6f5200; border: 2px dashed #e0a800; font-weight: 600; z-index: 1; }
-.now-line { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #a32a1b; z-index: 1; pointer-events: none; }
+.now-line { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #1d2a25; z-index: 1; pointer-events: none; }
 .bb-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; padding: 8px 12px 0; font-size: 13px; color: var(--muted); }
 .bb-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .sw { display: inline-block; width: 14px; height: 10px; border-radius: 3px; }
-.sw-now { width: 2px; height: 14px; background: #a32a1b; border-radius: 0; }
+.sw-now { width: 2px; height: 14px; background: #1d2a25; border-radius: 0; }
 @media (max-width: 600px) {
   .tl { --name: 96px; min-width: 640px; }
-  .tick.odd { display: none; }
   .tl-name { padding-left: 8px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; }
   .tl-name .tag { font-size: 11px; padding: 0 6px; }
   .bb-sum { font-size: 18px; width: 100%; }
@@ -359,3 +358,33 @@ h2, h3, nav.tabs a, .pill, .st-badge { letter-spacing: .02em; }
   .occ-lost { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .bk-note { margin: 8px 0 0; padding: 8px 10px; background: #fff4d6; color: #5c4400; border-radius: 10px; font-size: 14px; white-space: pre-wrap; }
+
+/* Bảng box chữ rõ (anh Tiến chốt 08/12): thanh cao, chữ 2 dòng, thanh hẹp thì nhãn bên cạnh, Hôm nay thu gọn giờ đã qua, điện thoại mỗi giờ 120px */
+.lane { height: 52px; }
+.bar { top: 6px; bottom: 6px; padding: 3px 8px; line-height: 1.2; display: flex; flex-direction: column; justify-content: center; }
+.bar b, .bar small, .bar-side b, .bar-side small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar b, .bar-side b { font-size: 13px; line-height: 17px; font-weight: 700; }
+.bar small, .bar-side small { font-size: 12px; line-height: 16px; opacity: 0.95; }
+.bar.narrow > * { visibility: hidden; }
+.bar-side { position: absolute; top: 8px; margin-left: 6px; padding: 0 2px; min-height: 0; border: 0; border-radius: 4px; background: rgba(255, 255, 255, 0.86); text-align: left; cursor: pointer; z-index: 1; color: #3f4d47; }
+.bar-side[hidden] { display: none; }
+.bar-side small { color: #3f4d47; opacity: 1; }
+.bar-side.k-gone, .bar-side.k-late { color: #b42318; } .bar-side.k-over { color: #6a2fae; } .bar-side.k-sit { color: #1f6b3a; }
+.bar-side.k-warn { color: #9a5512; } .bar-side.k-book { color: #24508f; } .bar-side.k-done { color: #3f4d47; }
+.bar-side.k-gone, .bar-side.k-late, .bar-side.k-over, .bar-side.k-sit, .bar-side.k-warn, .bar-side.k-book, .bar-side.k-done { background: rgba(255, 255, 255, 0.86); background-image: none; font-weight: 400; text-decoration: none; }
+.sw.k-free { background: #fff; border: 1px solid var(--line); }
+.bb-range { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 2px 12px 8px; font-size: 14px; border-bottom: 1px solid #e4efe9; margin-bottom: 4px; }
+.bb-range[hidden] { display: none; }
+.seg2 { display: inline-flex; background: #f0f4f2; border-radius: 99px; padding: 3px; }
+.seg2 button { min-height: 34px; padding: 0 14px; border: 0; border-radius: 99px; background: transparent; color: var(--ink); font-size: 14px; letter-spacing: 0; }
+.seg2 button.on { background: var(--brand); color: var(--brand-ink); font-weight: 600; }
+.bb-acts { order: 2; }
+.bb-days { order: 3; width: 100%; }
+.bb-days .day-n { flex-direction: column; justify-content: center; min-height: 48px; padding: 2px 12px; line-height: 1.2; }
+.bb-days .day-n b { font-size: 14px; font-weight: 600; } .bb-days .day-n small { font-size: 12px; color: var(--muted); font-weight: 400; }
+@media (min-width: 900px) { .bb-days .day-n { flex: 1 0 auto; } }
+@media (max-width: 600px) {
+  .tl { min-width: calc(var(--name) + var(--hours, 15) * 120px + 14px); }
+  .bb-days .day-n { padding: 2px 10px; }
+  .bb-range > .muted { display: none; }
+}

@@ -14,7 +14,9 @@ export default async function (h) {
   // C1: khách vào 14:32 ngày 19/11, quên bấm về, 09:00 sáng 20/11 mới bấm
   // Bấm chỗ trống của dòng Box 10 ở giờ hiện tại (14:32) → khung khách vãng lai
   const lane = await h.waitFor('.lane[data-box="b10"]'), r = lane.getBoundingClientRect();
-  lane.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + r.width * (875 - 480) / 900, clientY: r.top + r.height / 2 }));
+  const tk = h.$$('.tick').map((e) => { const t = e.textContent.trim(); return Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)); });   // Hôm nay thu gọn giờ đã qua: đọc trục giờ đang vẽ
+  const o = tk[0], c = tk[tk.length - 1];
+  lane.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + r.width * (875 - o) / (c - o), clientY: r.top + r.height / 2 }));
   await h.settle();
   await h.fill('.sheet input[name="name"]', 'Quên Về');
   await h.fill('.sheet input[name="phone"]', '0977 000 111');

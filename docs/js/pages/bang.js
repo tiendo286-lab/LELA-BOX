@@ -13,7 +13,7 @@ import { fmtMoney } from '../money.js';
 import { FEATURES } from '../features.js';
 
 const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-const LEGEND = [['sit', 'Đang ngồi'], ['left', 'Còn trong 3 giờ miễn phí'], ['warn', 'Sắp hết 3 giờ'], ['over', 'Quá giờ'], ['book', 'Đã đặt (giữ box)'], ['late', 'Đặt mà chưa đến / không đến'], ['done', 'Đã về'], ['hint', 'Gợi ý cho khách vãng lai']];
+const LEGEND = [['sit', 'Đang ngồi'], ['left', 'Còn trong 3 giờ miễn phí'], ['warn', 'Sắp hết 3 giờ'], ['over', 'Quá giờ'], ['book', 'Đã đặt (giữ box)'], ['late', 'Đặt mà chưa đến / không đến'], ['done', 'Đã về'], ['free', 'Trống: bấm để cho khách vào / ghi phiếu']];
 const HELP = 'Khách không đặt trước: bấm Khách vào rồi chọn box. Bấm vào thanh để xem / cho khách vào, về; bấm chỗ trống để ghi phiếu. Bảng tự cập nhật mỗi 30 giây.';
 const dm = (iso) => `${Number(iso.slice(8, 10))}/${Number(iso.slice(5, 7))}`;
 const dowOf = (iso) => DOW[new Date(iso + 'T00:00:00Z').getUTCDay()];
@@ -23,12 +23,13 @@ export default async function render(root, ctx) {
   const today = () => fromMs(ctx.now()).date;
   let date = ctx.params.get('date') || today();
   let snap = null, live0 = null;   // snap: ngày đang xem; live0: hôm nay (gợi ý khách vãng lai)
+  let full = false, curAx = null, cnt = {}, scrolled = '';   // full: xem cả ngày (mặc định Hôm nay thu gọn giờ đã qua); cnt: số lượt đặt mỗi ngày
 
   root.innerHTML = str(html`<div class="bb">
     <div class="bb-top"><h2 class="bb-sum" id="bb-sum"></h2><div class="bb-days" id="bb-days"></div>
       <div class="bb-acts"><button type="button" id="btn-walk" class="bb-walk"></button><button type="button" id="btn-new" class="primary">+ Ghi phiếu</button></div></div>
-    <div class="bb-card"><div class="grid-scroll"><div class="tl" id="tl"></div></div>
-      <div class="bb-legend">${LEGEND.map(([k, t]) => html`<span class="${k === 'hint' ? 'lg-today' : ''}"><i class="sw k-${k}"></i>${t}</span>`)}<span class="lg-today"><i class="sw sw-now"></i>Bây giờ</span></div></div>
+    <div class="bb-card"><div class="bb-range" id="bb-range" hidden></div><div class="grid-scroll"><div class="tl" id="tl"></div></div>
+      <div class="bb-legend">${LEGEND.map(([k, t]) => html`<span><i class="sw k-${k}"></i>${t}</span>`)}<span class="lg-today"><i class="sw sw-now"></i>Bây giờ</span></div></div>
     <p class="muted small" id="bb-help">${HELP}</p></div>`);
 
   const cust = (id) => snap.customers.find((c) => c.id === id) || (live0 && live0.customers.find((c) => c.id === id));
@@ -47,7 +48,7 @@ export default async function render(root, ctx) {
     const box = $('#bb-days', root);
     box.innerHTML = str(html`<button type="button" class="day day-prev" id="bb-prev" title="Xem ngày trước">‹ Ngày trước</button>
       ${past ? html`<span class="day day-past on">${fmtDay(date)}</span>` : ''}
-      ${list.map((d, i) => html`<button type="button" class="day ${d === date ? 'on' : ''}" data-date="${d}">${i === 0 ? 'Hôm nay' : `${dowOf(d)} ${dm(d)}`}</button>`)}
+      ${list.map((d, i) => html`<button type="button" class="day day-n ${d === date ? 'on' : ''}" data-date="${d}"><b>${i === 0 ? 'Hôm nay' : `${dowOf(d)} ${dm(d)}`}</b><small>${cnt[d] ? `${cnt[d]} đặt` : '–'}</small></button>`)}
       <label class="day day-pick ${later ? 'on' : ''}">${later ? fmtDay(date) : 'Chọn ngày…'}<input type="date" id="bb-date" value="${date}" max="${list[6]}"></label>`);
     // Điện thoại: cuộn hàng nút cho thấy nút đang chọn (chỉ cuộn trong hàng, không cuộn trang)
     const on = box.querySelector('.on');
@@ -58,16 +59,24 @@ export default async function render(root, ctx) {
   }
 
   function drawGrid() {
-    const s = snap.settings, ax = axis(s), span = ax.closeMin - ax.openMin;
+    const s = snap.settings, isToday = date === today(), nowMin = fromMs(ctx.now()).min;
+    const ax0 = axis(s), cut = isToday ? Math.floor(nowMin / 60) * 60 - 180 : null;   // Hôm nay: bỏ giờ cách đây hơn 3 tiếng
+    const canCut = cut != null && cut > ax0.openMin && cut < ax0.closeMin - 60;
+    const ax = canCut && !full ? axis(s, cut) : ax0, span = ax.closeMin - ax.openMin;
+    curAx = ax;
+    const rg = $('#bb-range', root);
+    rg.hidden = !canCut;
+    if (canCut) rg.innerHTML = str(html`<span class="muted">Khung giờ:</span><span class="seg2"><button type="button" class="${full ? '' : 'on'}" data-full="0">Từ ${fmtMin(axis(s, cut).openMin)}</button><button type="button" class="${full ? 'on' : ''}" data-full="1">Cả ngày ${fmtMin(ax0.openMin)}–${fmtMin(ax0.closeMin)}</button></span>`);
+    $('#tl', root).style.setProperty('--hours', span / 60);
     const pct = (m) => ((Math.min(Math.max(m, ax.openMin), ax.closeMin) - ax.openMin) / span * 100).toFixed(3) + '%';
     const wid = (a, b) => ((Math.min(b, ax.closeMin) - Math.max(a, ax.openMin)) / span * 100).toFixed(3) + '%';
-    const isToday = date === today(), nowMin = fromMs(ctx.now()).min;
-    const hint = isToday ? suggestWalkIn(cctx()) : null;
-    const label = (v) => `${who(v)} · ${chanOf(v)}`;
+    const info = { name: who, chan: chanOf };
     const visits = isToday ? snap.visits : snap.visits.filter((v) => v.status !== 'ngoi');
     const floors = [1, 2].map((f) => ({ f, rows: snap.boxes.filter((b) => (Number(b.floor) === 2 ? 2 : 1) === f) })).filter((x) => x.rows.length);
-    const money = (b) => { const os = FEATURES.ban && snap.orderStats && snap.orderStats[b.visitId]; return (b.kind === 'sit' || b.kind === 'warn') && os && os.total ? `${b.text} · ${fmtMoney(os.total)}` : b.text; };
-    const bar = (b) => html`<button type="button" class="bar k-${b.kind}" data-visit="${b.visitId}" style="${`left:${pct(b.fromMin)};width:${wid(b.fromMin, b.toMin)}`}" title="${money(b)}">${money(b)}</button>`;
+    const money = (b) => { const os = FEATURES.ban && snap.orderStats && snap.orderStats[b.visitId]; return (b.kind === 'sit' || b.kind === 'warn') && os && os.total ? `${b.sub} · ${fmtMoney(os.total)}` : b.sub; };
+    // Thanh: chữ 2 dòng. Kèm nhãn bên cạnh (ẩn), hiện khi thanh hẹp quá không đủ chỗ (xem fitBars)
+    const bar = (b) => { const sub = money(b), tip = [b.text, sub].filter(Boolean).join(' · ');
+      return html`<button type="button" class="bar k-${b.kind}" data-visit="${b.visitId}" style="${`left:${pct(b.fromMin)};width:${wid(b.fromMin, b.toMin)}`}" title="${tip}">${b.text ? html`<b>${b.text}</b>` : ''}${sub ? html`<small>${sub}</small>` : ''}</button>${tip ? html`<button type="button" class="bar-side k-${b.kind}" data-visit="${b.visitId}" style="${`left:${pct(b.toMin)}`}" tabindex="-1" hidden>${b.text ? html`<b>${b.text}</b>` : ''}${sub ? html`<small>${sub}</small>` : ''}</button>` : ''}`; };
     $('#tl', root).innerHTML = str(html`
       <div class="tl-row tl-head"><div class="tl-name">Box</div><div class="tl-axis">${ax.ticks.map((m, i) => html`<span class="tick ${i % 2 ? 'odd' : ''} ${i === 0 ? 'first' : i === ax.ticks.length - 1 ? 'last' : ''}" style="${`left:${pct(m)}`}">${fmtMin(m)}</span>`)}</div></div>
       ${floors.map((x) => html`<div class="tl-floor"><span>Tầng ${x.f}</span></div>
@@ -76,11 +85,50 @@ export default async function render(root, ctx) {
           return html`<div class="tl-row"><div class="tl-name"><b>${b.name}</b><span class="tag ${b.window ? 'w' : ''}">${b.window ? 'Cửa sổ' : 'Thường'}</span></div>
             <div class="lane ${off ? 'off' : ''}" data-box="${b.id}" style="${`--h:${span / 60}`}">
               ${off ? html`<span class="lane-off">Tạm ngừng</span>` : ''}
-              ${bars(visits, b, date, ctx.now(), s, label).filter((r) => r.toMin > ax.openMin && r.fromMin < ax.closeMin).map(bar)}
-              ${hint && hint.boxId === b.id && hint.freeUntilMin > nowMin ? html`<button type="button" class="bar k-hint" data-hint="${b.id}" style="${`left:${pct(nowMin)};width:${wid(nowMin, hint.freeUntilMin)}`}">Gợi ý khách vãng lai · trống tới ${fmtMin(hint.freeUntilMin)}</button>` : ''}
+              ${bars(visits, b, date, ctx.now(), s, info).filter((r) => r.toMin > ax.openMin && r.fromMin < ax.closeMin).map(bar)}
               ${isToday && nowMin >= ax.openMin && nowMin <= ax.closeMin ? html`<i class="now-line" style="${`left:${pct(nowMin)}`}"></i>` : ''}
             </div></div>`;
         })}`)}`);
+    fitBars();
+    // Điện thoại (bảng rộng hơn khung): mở ngày / đổi khung giờ thì cuộn tới giờ hiện tại một lần, không giật khi tự cập nhật
+    const sc = $('.grid-scroll', root), key = `${date}|${full}`;
+    if (scrolled !== key) {
+      scrolled = key;
+      if (isToday && sc.scrollWidth > sc.clientWidth) {
+        const lane = $('.lane', root);
+        const nameW = $('.tl-name', root).offsetWidth, view = sc.clientWidth - nameW;   // giờ hiện tại đứng giữa phần thấy được
+        if (lane) sc.scrollLeft = Math.max(0, lane.offsetLeft + (nowMin - ax.openMin) / span * lane.offsetWidth - nameW - view * 0.5);
+      } else sc.scrollLeft = 0;
+    }
+    stickText();
+  }
+
+  // Vuốt ngang (điện thoại): chữ trong thanh bám mép trái phần thấy được, không bị khuất cùng đầu thanh
+  function stickText() {
+    const sc = $('.grid-scroll', root), nm = $('.tl-name', root);
+    if (!sc || !nm) return;
+    const from = sc.scrollLeft + nm.offsetWidth;
+    root.querySelectorAll('.lane .bar').forEach((b) => {
+      const start = b.parentElement.offsetLeft + b.offsetLeft;
+      const shift = Math.max(0, Math.min(from - start + 6, b.offsetWidth - 72));
+      b.style.paddingLeft = shift > 0 ? `${8 + shift}px` : '';
+    });
+  }
+  let stickRaf = 0;
+  $('.grid-scroll', root).addEventListener('scroll', () => { cancelAnimationFrame(stickRaf); stickRaf = requestAnimationFrame(stickText); }, { passive: true });
+
+  // Thanh hẹp (không đủ chỗ cho chữ) → ẩn chữ trong thanh, hiện nhãn ngay bên phải (sát mép phải thì sang bên trái)
+  function fitBars() {
+    root.querySelectorAll('.lane .bar[data-visit]').forEach((b) => {
+      const side = b.nextElementSibling && b.nextElementSibling.classList.contains('bar-side') ? b.nextElementSibling : null;
+      const narrow = b.offsetWidth < 104 && !!side;
+      b.classList.toggle('narrow', narrow);
+      if (!side) return;
+      side.hidden = !narrow;
+      if (!narrow) return;
+      const end = b.offsetLeft + b.offsetWidth, room = b.parentElement.clientWidth;
+      side.style.left = end + side.offsetWidth + 8 > room ? `${Math.max(0, b.offsetLeft - side.offsetWidth - 6)}px` : `${end}px`;
+    });
   }
 
   function drawTop() {
@@ -104,6 +152,8 @@ export default async function render(root, ctx) {
     const t = today();
     live0 = await store.snapshot(t);
     snap = date === t ? live0 : await store.snapshot(date);
+    cnt = {};
+    try { (await store.visitsRange(t, addDays(t, 6))).forEach((v) => { if (v.status === 'dat') cnt[v.date] = (cnt[v.date] || 0) + 1; }); } catch { /* không có số đếm vẫn vẽ bảng */ }
     drawDays(); drawTop(); drawGrid();
     if (ctx.refreshReminders) ctx.refreshReminders();
   }
@@ -227,10 +277,10 @@ export default async function render(root, ctx) {
 
   // Bấm chỗ trống: phút theo vị trí bấm
   async function laneClick(e, laneEl) {
-    if (e.target.closest('.bar')) return;
+    if (e.target.closest('.bar, .bar-side')) return;
     const b = boxOf(laneEl.dataset.box);
     if (b.active === false) return toast(`${b.name} đang tạm ngừng`, 'err');
-    const ax = axis(snap.settings), r = laneEl.getBoundingClientRect();
+    const ax = curAx || axis(snap.settings), r = laneEl.getBoundingClientRect();
     const m = Math.round(ax.openMin + (e.clientX - r.left) / r.width * (ax.closeMin - ax.openMin));
     const t = today(), nowMin = fromMs(ctx.now()).min;
     if (date < t) return toast('Ngày này đã qua', 'err');
@@ -246,13 +296,15 @@ export default async function render(root, ctx) {
   on(root, 'click', '.day-pick', (e, l) => { const i = $('#bb-date', l); if (e.target === i) return; try { i.showPicker(); } catch { i.focus(); } });
   on(root, 'click', '#btn-walk', (e, b) => { if (b.dataset.box) sheetWalk(b.dataset.box); });
   on(root, 'click', '#btn-new', async () => { if (await openBooking(ctx, { date: date < today() ? today() : date })) await draw(); });
-  on(root, 'click', '.bar[data-visit]', (e, b) => openVisit(b.dataset.visit));
-  on(root, 'click', '.bar[data-hint]', (e, b) => sheetWalk(b.dataset.hint));
+  on(root, 'click', '.bar[data-visit], .bar-side[data-visit]', (e, b) => openVisit(b.dataset.visit));
+  on(root, 'click', '[data-full]', (e, b) => { full = b.dataset.full === '1'; drawGrid(); });
   on(root, 'click', '.lane', laneClick);
 
   await draw();
   const want = ctx.params.get('box');
   if (want && live0.boxes.some((b) => b.id === want)) { history.replaceState(null, '', '#/bang'); openBox(want); }
   const timer = setInterval(() => { if (!document.querySelector('.sheet-bg')) draw(); }, 30000);
-  return () => clearInterval(timer);
+  const onResize = () => { fitBars(); stickText(); };
+  window.addEventListener('resize', onResize);
+  return () => { clearInterval(timer); window.removeEventListener('resize', onResize); };
 }
