@@ -1,5 +1,5 @@
 // Số liệu báo cáo (thuần).
-import { atMs, addDays, slots, fromMs } from './time.js';
+import { atMs, addDays, slots, fromMs, dayWindow } from './time.js';
 import { extraHours } from './rules.js';
 
 const MIN = 60000;
@@ -68,6 +68,89 @@ export function extraList(visits, from, to, s) {
     .filter((x) => x.extra > 0)
     .sort((a, b) => a.visit.inAt - b.visit.inAt);
   return { items, total: items.reduce((a, x) => a + x.extra, 0) };
+}
+
+// ===== Hiệu suất lấp box =====
+// % lấp = phút khách ngồi thật ÷ (số box đang hoạt động × phút mở cửa). Phần ngồi ngoài giờ mở cắt bỏ;
+// lượt đang ngồi tính tới bây giờ; hôm nay chỉ tính sức chứa tới bây giờ, ngày chưa tới không tính.
+// Giờ mất do không đến: mỗi lượt không đến giữ box từ giờ hẹn tới lúc bấm Không đến / web tự nhả (nếu bấm cùng ngày),
+// không thì tính lateMin phút. Kênh: lượt có nhật ký "Khách tự đặt qua link" là khách tự đặt, còn lại nhân viên ghi.
+const r1 = (x) => Math.round(x * 10) / 10;
+const pctOf = (a, b) => (b > 0 ? r1((a / b) * 100) : null);
+const ovMin = (a1, a2, b1, b2) => Math.max(0, Math.min(a2, b2) - Math.max(a1, b1)) / MIN;
+const PARTS = [['sang', 'Sáng', null, 12 * 60], ['chieu', 'Chiều', 12 * 60, 18 * 60], ['toi', 'Tối', 18 * 60, null]];
+const isLink = (v) => (v.log || []).some((l) => l.action === 'Khách tự đặt qua link');
+
+export function prevRange(from, to) {
+  const n = Math.round((atMs(to, 0) - atMs(from, 0)) / 86400000) + 1;
+  return [addDays(from, -n), addDays(from, -1)];
+}
+
+export function occupancy(visits, boxes, from, to, s, now = Infinity) {
+  const { openMin, closeMin } = dayWindow(s);
+  const act = boxes.filter((b) => b.active);
+  const actIds = new Set(act.map((b) => b.id));
+  const parts = PARTS.map(([key, label, a, b]) => ({ key, label, fromMin: Math.max(openMin, a ?? openMin), toMin: Math.min(closeMin, b ?? closeMin), minutes: 0, capMin: 0 }))
+    .filter((p) => p.toMin > p.fromMin);
+  // Sức chứa 1 box mỗi ngày (phút mở cửa đã qua)
+  const win = {};
+  const days = eachDate(from, to).map((date) => {
+    const a = atMs(date, openMin), b = Math.min(atMs(date, closeMin), now);
+    win[date] = [a, b];
+    const one = b > a ? (b - a) / MIN : 0;
+    parts.forEach((p) => { p.capMin += ovMin(atMs(date, p.fromMin), atMs(date, p.toMin), a, b) * act.length; });
+    return { date, minutes: 0, capMin: one * act.length, one };
+  });
+  const oneCap = days.reduce((x, d) => x + d.one, 0);
+  const nDays = days.filter((d) => d.one > 0).length;
+  const byDate = Object.fromEntries(days.map((d) => [d.date, d]));
+  const per = Object.fromEntries(act.map((b) => [b.id, { minutes: 0, visits: 0, veN: 0, veMin: 0 }]));
+  for (const v of visits) {
+    if (!used(v) || !v.inAt || !byDate[v.date] || !actIds.has(v.boxId)) continue;
+    const end = v.outAt || now;
+    const [a, b] = win[v.date];
+    const m = ovMin(v.inAt, end, a, b);
+    byDate[v.date].minutes += m;
+    parts.forEach((p) => { p.minutes += ovMin(v.inAt, end, Math.max(a, atMs(v.date, p.fromMin)), Math.min(b, atMs(v.date, p.toMin))); });
+    const x = per[v.boxId];
+    x.minutes += m; x.visits++;
+    if (v.status === 've' && v.outAt) { x.veN++; x.veMin += minutesOf(v); }
+  }
+  const sumRow = (ids) => {
+    const xs = ids.map((id) => per[id]);
+    const minutes = xs.reduce((a, x) => a + x.minutes, 0), visits = xs.reduce((a, x) => a + x.visits, 0);
+    const veN = xs.reduce((a, x) => a + x.veN, 0), veMin = xs.reduce((a, x) => a + x.veMin, 0);
+    return { n: ids.length, minutes: Math.round(minutes), pct: pctOf(minutes, oneCap * ids.length), visits,
+      perDay: nDays && ids.length ? r1(visits / nDays / ids.length) : 0, avgMin: veN ? Math.floor(veMin / veN) : null };
+  };
+  const boxRows = act.map((b) => {
+    const { n, ...r } = sumRow([b.id]);
+    return { id: b.id, name: b.name, floor: b.floor, window: !!b.window, ...r };
+  }).sort((a, b) => (a.pct ?? 0) - (b.pct ?? 0) || a.minutes - b.minutes);
+  const grp = (key, label, f) => ({ key, label, ...sumRow(act.filter(f).map((b) => b.id)) });
+  const groups = [grp('cua_so', 'Cửa sổ', (b) => b.window), grp('thuong', 'Thường', (b) => !b.window),
+    grp('tang1', 'Tầng 1', (b) => Number(b.floor) !== 2), grp('tang2', 'Tầng 2', (b) => Number(b.floor) === 2)];
+  // Đặt không đến
+  const lostOf = (vs) => {
+    const booked = vs.filter((v) => v.bookingId && (used(v) || v.status === 'vang'));
+    const no = booked.filter((v) => v.status === 'vang');
+    const minutes = no.reduce((acc, v) => {
+      const st = atMs(v.date, v.startMin ?? openMin);
+      const mark = (v.log || []).filter((l) => /^(Tự nhả|Không đến)/.test(l.action || '')).pop();
+      const end = mark && mark.at && fromMs(mark.at).date === v.date ? Math.min(mark.at, st + (v.durMin || s.holdMin) * MIN) : st + (s.lateMin || 15) * MIN;
+      return acc + ovMin(st, end, atMs(v.date, openMin), atMs(v.date, closeMin));
+    }, 0);
+    return { booked: booked.length, count: no.length, pct: pctOf(no.length, booked.length), minutes: Math.round(minutes) };
+  };
+  const inR = visits.filter((v) => byDate[v.date]);
+  const lost = { ...lostOf(inR), link: lostOf(inR.filter(isLink)), staff: lostOf(inR.filter((v) => !isLink(v))) };
+  const total = days.reduce((a, d) => a + d.minutes, 0), cap = days.reduce((a, d) => a + d.capMin, 0);
+  return {
+    minutes: Math.round(total), capMin: cap, pct: pctOf(total, cap), nDays,
+    days: days.map((d) => ({ date: d.date, minutes: Math.round(d.minutes), capMin: d.capMin, pct: pctOf(d.minutes, d.capMin) })),
+    parts: parts.map((p) => ({ ...p, minutes: Math.round(p.minutes), pct: pctOf(p.minutes, p.capMin) })),
+    boxes: boxRows, groups, lost,
+  };
 }
 
 // ===== Báo cáo tiền =====

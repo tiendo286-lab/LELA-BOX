@@ -1,13 +1,50 @@
 // Báo cáo (Chủ / Quản lý): doanh thu, bán theo món, giảm–huỷ, lượt khách / ngày, giờ cao điểm, giờ ngồi thêm.
 import { html, str, $, on } from '../ui.js';
-import { fmtMin, fmtDay, fromMs, addDays, fmtDur } from '../time.js';
-import { dailyCounts, totals, peakGrid, extraList, revenueDaily, itemSales, extraMoney, discountSummary } from '../report.js';
+import { fmtMin, fmtDay, fromMs, addDays, fmtDur, dayWindow } from '../time.js';
+import { dailyCounts, totals, peakGrid, extraList, revenueDaily, itemSales, extraMoney, discountSummary, occupancy, prevRange } from '../report.js';
 import { fmtMoney } from '../money.js';
 import { FEATURES } from '../features.js';
 
 const KIND = { huy_mon: 'Huỷ món đã gửi', giam_tay: 'Giảm tay', thu_0d: 'Thu phiếu 0đ', huy_hoa_don: 'Huỷ hoá đơn' };
 
 const vn = (x) => String(x).replace('.', ',');
+const pct = (x) => (x == null ? '—' : `${vn(x)}%`);
+const gio = (m) => Math.round(m / 60).toLocaleString('vi-VN');
+const hh = (m) => fmtMin(m).slice(0, 2);
+const dm = (d) => d.slice(8, 10) + '/' + d.slice(5, 7);
+const bar = (x) => html`<i class="occ-bar"><i style="${`width:${Math.min(100, x || 0)}%`}"></i></i>`;
+
+// Mục "Hiệu suất lấp box": tỷ lệ chung + so kỳ trước, 3 buổi, từng ngày, từng box + nhóm, giờ mất do đặt không đến.
+function occCard(oc, prev, pf, pt, s) {
+  const { openMin, closeMin } = dayWindow(s);
+  const diff = oc.pct != null && prev.pct != null ? Math.round((oc.pct - prev.pct) * 10) / 10 : null;
+  const diffTxt = diff == null ? '' : diff > 0 ? `+${vn(diff)} điểm` : diff < 0 ? `−${vn(-diff)} điểm` : 'bằng kỳ trước';
+  const low = (b) => b.pct != null && oc.pct != null && b.pct < oc.pct / 2;
+  const L = oc.lost;
+  const chan = (label, c) => html`<tr><td>${label}</td><td class="num">${c.booked}</td><td class="num">${c.count}</td><td class="num">${pct(c.pct)}</td><td class="num">${fmtDur(c.minutes)}</td></tr>`;
+  return html`<section class="card occ"><h2>Hiệu suất lấp box</h2>
+    <p class="small muted">Box có khách ngồi được bao nhiêu phần thời gian mở cửa (${fmtMin(openMin)}–${fmtMin(closeMin)}). 100% là cả ${oc.boxes.length} box kín khách suốt giờ mở cửa.</p>
+    <div class="occ-top">
+      <div class="occ-big"><span>Lấp chung</span><b>${pct(oc.pct)}</b>
+        <small>${gio(oc.minutes)} giờ khách ngồi trên ${gio(oc.capMin)} giờ box mở cửa</small>
+        <small>So với kỳ trước (${dm(pf)}–${dm(pt)}: ${pct(prev.pct)}) ${diff == null ? '' : html`<em class="${diff > 0 ? 'up' : diff < 0 ? 'down' : ''}">${diffTxt}</em>`}</small></div>
+      <div class="occ-parts">${oc.parts.map((p) => html`<div class="occ-part"><span>${p.label} ${hh(p.fromMin)}–${hh(p.toMin)}</span><b>${pct(p.pct)}</b>${bar(p.pct)}</div>`)}</div>
+    </div>
+    <h3>Theo từng ngày</h3>
+    <div class="occ-days">${oc.days.slice().reverse().map((d) => html`<div class="occ-day"><span>${fmtDay(d.date)}</span>${bar(d.pct)}<b>${pct(d.pct)}</b></div>`)}</div>
+    <h3>Từng box</h3>
+    <p class="small muted">Box lấp thấp nhất ở trên; tô vàng là box lấp chưa tới một nửa mức chung.</p>
+    <div class="scroll-x"><table class="tbl t-boxocc"><thead><tr><th>Box</th><th>Tầng</th><th>Loại</th><th class="num">Lấp</th><th class="num">Lượt mỗi ngày</th><th class="num">Ngồi trung bình</th></tr></thead>
+    <tbody>${oc.boxes.map((b) => html`<tr class="${`occ-box${low(b) ? ' low' : ''}`}"><td>${b.name}</td><td>${Number(b.floor) === 2 ? 2 : 1}</td><td>${b.window ? 'Cửa sổ' : 'Thường'}</td><td class="num">${pct(b.pct)}</td><td class="num">${vn(b.perDay)}</td><td class="num">${b.avgMin == null ? '—' : fmtDur(b.avgMin)}</td></tr>`)}</tbody>
+    <tbody class="grp">${oc.groups.map((g) => html`<tr class="grp-row"><th colspan="3">${g.label} <small class="muted">(${g.n} box)</small></th><td class="num">${g.n ? pct(g.pct) : '—'}</td><td class="num">${g.n ? vn(g.perDay) : '—'}</td><td class="num">${g.avgMin == null ? '—' : fmtDur(g.avgMin)}</td></tr>`)}</tbody></table></div>
+    <p class="small muted">Lượt mỗi ngày: số lượt khách của một box chia số ngày. Ngồi trung bình: tính các lượt đã về. Dòng nhóm tính trung bình cho một box trong nhóm.</p>
+    <h3>Giờ mất do đặt không đến</h3>
+    <div class="occ-lost"><div><span>Giờ box bị giữ</span><b>${fmtDur(L.minutes)}</b></div><div><span>Không đến</span><b>${pct(L.pct)}</b><small>${L.count} / ${L.booked} lượt đặt</small></div></div>
+    <div class="scroll-x"><table class="tbl t-chan"><thead><tr><th>Ai đặt</th><th class="num">Lượt đặt</th><th class="num">Không đến</th><th class="num">Tỷ lệ</th><th class="num">Giờ giữ</th></tr></thead>
+    <tbody>${chan('Khách tự đặt qua link', L.link)}${chan('Nhân viên ghi', L.staff)}</tbody></table></div>
+    <p class="small muted">Cách tính: mỗi lượt đặt không đến (nhân viên bấm Không đến hoặc web tự nhả) giữ box từ giờ hẹn tới lúc bấm; nếu không biết lúc bấm thì tính ${s.lateMin || 15} phút chờ. Lượt đặt nhiều box tính mỗi box một lượt; lượt huỷ trước không tính.</p>
+  </section>`;
+}
 
 export default async function render(root, ctx) {
   const { store } = ctx;
@@ -27,7 +64,10 @@ export default async function render(root, ctx) {
 
   async function draw() {
     $('#r-from', root).value = from; $('#r-to', root).value = to;
-    const [vs, orders, approvals] = await Promise.all([store.visitsRange(from, to), store.ordersRange(from, to), store.approvalsRange(from, to)]);
+    const [pf, pt] = prevRange(from, to);
+    const [vs, orders, approvals, pvs] = await Promise.all([store.visitsRange(from, to), store.ordersRange(from, to), store.approvalsRange(from, to), store.visitsRange(pf, pt)]);
+    const oc = occupancy(vs, boxes, from, to, s, ctx.now());
+    const ocPrev = occupancy(pvs, boxes, pf, pt, s, ctx.now());
     const rev = revenueDaily(orders, from, to);
     const revSum = rev.reduce((a, d) => ({ n: a.n + d.count, cash: a.cash + d.cash, tr: a.tr + d.transfer, voids: a.voids + d.voids, total: a.total + d.total }), { n: 0, cash: 0, tr: 0, voids: 0, total: 0 });
     const items = itemSales(orders, from, to);
@@ -64,15 +104,16 @@ export default async function render(root, ctx) {
         ${approvals.length ? html`<div class="scroll-x"><table class="tbl t-voids"><thead><tr><th>Lúc</th><th>Việc</th><th>Số tiền</th><th>Lý do</th><th>Người làm</th><th>Người duyệt</th></tr></thead>
         <tbody>${approvals.slice().reverse().map((a) => html`<tr><td>${when(a.at)}</td><td>${KIND[a.kind] || a.kind}${a.item ? ` · ${a.item}` : ''}</td><td>${a.amount != null ? fmtMoney(a.amount) : a.pct ? `${a.pct}%` : ''}</td><td>${a.reason}</td><td>${a.askedBy}</td><td>${a.approvedBy}</td></tr>`)}</tbody></table></div>` : html`<p class="muted">Không có.</p>`}
       </section>` : ''}
+      ${occCard(oc, ocPrev, pf, pt, s)}
       <section class="card"><h2>Lượt khách mỗi ngày</h2>
         <p class="small muted">Tổng: ${sum.dat} đặt trước · ${sum.vl} vãng lai · ${sum.kd} không đến</p>
         <div class="scroll-x"><table class="tbl t-daily"><thead><tr><th>Ngày</th><th>Đặt trước</th><th>Vãng lai</th><th>Không đến</th><th>Huỷ</th><th>Giờ ngồi</th></tr></thead>
         <tbody>${daily.slice().reverse().map((d) => html`<tr><td>${fmtDay(d.date)}</td><td>${d.datTruoc}</td><td>${d.vangLai}</td><td>${d.khongDen}</td><td>${d.huy}</td><td>${vn(d.gioNgoi)}</td></tr>`)}</tbody></table></div>
       </section>
       <section class="card"><h2>Giờ cao điểm</h2>
-        <p class="small muted">Số box có khách trung bình theo thứ và giờ (ô càng đậm càng đông; tối đa ${nBoxes} box).</p>
+        <p class="small muted">Số trong ô là % box có khách (trung bình theo thứ và giờ; ô càng đậm càng đông; 100 là cả ${nBoxes} box có khách).</p>
         <div class="scroll-x"><table class="tbl t-peak"><thead><tr><th></th>${peak.cols.map((m) => html`<th>${m % 60 ? '' : fmtMin(m).slice(0, 2)}</th>`)}</tr></thead>
-        <tbody>${peak.rows.map((r, i) => html`<tr><th>${r}</th>${peak.avg[i].map((v, c) => html`<td style="${shade(v)}" title="${`${r} ${fmtMin(peak.cols[c])}: ${vn(v)} box`}">${v ? vn(v) : ''}</td>`)}</tr>`)}</tbody></table></div>
+        <tbody>${peak.rows.map((r, i) => html`<tr><th>${r}</th>${peak.avg[i].map((v, c) => html`<td style="${shade(v)}" title="${`${r} ${fmtMin(peak.cols[c])}: ${vn(v)} box có khách (${Math.round((v / nBoxes) * 100)}%)`}">${v ? Math.round((v / nBoxes) * 100) : ''}</td>`)}</tr>`)}</tbody></table></div>
       </section>
       <section class="card"><h2>Giờ ngồi thêm</h2>
         <p class="big">Tổng giờ thêm: ${ex.total} giờ</p>

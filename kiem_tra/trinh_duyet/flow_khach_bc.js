@@ -37,6 +37,21 @@ export default async function (h) {
   h.check(cells[1] === '1' && cells[2] === '3' && cells[5] === '13,1', '18/11: 1 đặt trước, 3 vãng lai, 13,1 giờ ngồi');
   h.check(h.has('Tổng giờ thêm: 18 giờ'), 'tổng giờ thêm 7 ngày = 18 giờ');
   h.check(h.$$('.t-peak tbody tr').length === 7, 'bảng giờ cao điểm có 7 hàng (T2…CN)');
+  // Hiệu suất lấp box. 7 ngày mẫu: 6 ngày trước mỗi ngày 785 phút ngồi; hôm nay 3 box đang ngồi 130 + 172 + 200 phút
+  // → 5212 phút ÷ (12 box × (6 × 900 + 392 phút mở cửa tới 14:32)) = 7,5%. Không đến: 2 lượt mẫu (không biết lúc bấm) × 15 phút + Box 7 hẹn 14:00 web tự nhả lúc 14:32 = 32 phút → 1g02; 3/9 lượt đặt = 33,3%.
+  const occ = h.$('.occ');
+  h.check(!!occ && occ.querySelector('h2')?.textContent.includes('Hiệu suất lấp box'), 'có mục Hiệu suất lấp box');
+  h.note('lấp chung: ' + (h.$('.occ-big b')?.textContent || ''));
+  h.check(h.$('.occ-big b')?.textContent.trim() === '7,5%', 'tỷ lệ lấp 7 ngày = 7,5%');
+  h.check(!!h.$('.occ-big')?.textContent.includes('kỳ trước'), 'có so với kỳ trước');
+  const parts = h.$$('.occ-part').map((e) => e.textContent);
+  h.check(parts.length === 3 && parts[0].includes('Sáng') && parts[1].includes('Chiều') && parts[2].includes('Tối'), 'có 3 buổi Sáng / Chiều / Tối');
+  h.check(h.$$('.occ-day').length === 7, 'lấp theo ngày có 7 dòng');
+  h.check(h.$$('.t-boxocc tbody tr.occ-box').length === 12, 'bảng từng box có 12 dòng');
+  h.check(h.$$('.t-boxocc tr.grp-row').length === 4, 'có 4 dòng nhóm Cửa sổ / Thường / Tầng 1 / Tầng 2');
+  const lost = h.$('.occ-lost')?.textContent || ''; h.note('không đến: ' + lost);
+  h.check(lost.includes('1g02') && lost.includes('33,3%') && lost.includes('3 / 9'), 'giờ mất do không đến 1g02, 3/9 lượt đặt = 33,3%');
+  h.check(h.$$('.t-chan tbody tr').length === 2, 'chia 2 kênh: khách tự đặt / nhân viên ghi');
   h.check(h.$$('.t-extra tbody tr').length === 12, 'danh sách giờ thêm có 12 lượt');
   const rev = h.$$('.t-revenue tbody tr').find((r) => r.textContent.includes('19/11'));
   h.check(rev && rev.textContent.includes('20.000đ'), 'doanh thu 19/11 có 20.000đ chuyển khoản');
