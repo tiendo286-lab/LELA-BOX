@@ -28,7 +28,7 @@ export default async function render(root, ctx) {
       <div class="bb-acts"><button type="button" id="btn-walk" class="bb-walk"></button><button type="button" id="btn-new" class="primary">+ Ghi phiếu</button></div></div>
     <div class="bb-card"><div class="grid-scroll"><div class="tl" id="tl"></div></div>
       <div class="bb-legend">${LEGEND.map(([k, t]) => html`<span><i class="sw k-${k}"></i>${t}</span>`)}<span><i class="sw sw-now"></i>Bây giờ</span></div></div>
-    <p class="muted small">Bấm vào thanh để xem / cho khách vào, về; bấm chỗ trống để cho khách vãng lai vào hoặc ghi phiếu. Bảng tự cập nhật mỗi 30 giây.</p></div>`);
+    <p class="muted small">Khách không đặt trước: bấm Khách vào rồi chọn box. Bấm vào thanh để xem / cho khách vào, về; bấm chỗ trống để ghi phiếu. Bảng tự cập nhật mỗi 30 giây.</p></div>`);
 
   const cust = (id) => snap.customers.find((c) => c.id === id) || (live0 && live0.customers.find((c) => c.id === id));
   const who = (v) => (v.customerId ? (cust(v.customerId) || {}).name : v.guestName) || 'Khách lẻ';
@@ -80,7 +80,7 @@ export default async function render(root, ctx) {
     const sg = suggestWalkIn(cctx()), btn = $('#btn-walk', root);
     btn.disabled = !sg;
     btn.dataset.box = sg ? sg.boxId : '';
-    btn.textContent = sg ? `Khách vãng lai → ${(live0.boxes.find((b) => b.id === sg.boxId) || {}).name}` : 'Hết box trống';
+    btn.textContent = sg ? `+ Khách vào (${(live0.boxes.find((b) => b.id === sg.boxId) || {}).name})` : 'Hết box trống';
   }
 
   async function draw() {
@@ -107,18 +107,23 @@ export default async function render(root, ctx) {
     return d ? sheetBooked(d) : sheetWalk(boxId);
   }
 
-  function sheetWalk(boxId) {
+  function sheetWalk(boxId, keep = {}) {
     const b = live0.boxes.find((x) => x.id === boxId), s = live0.settings;
     if (!b || b.active === false) return toast('Box đang tạm ngừng', 'err');
     const chk = checkCheckIn(b.id, cctx());
     if (chk.block) { const sit = liveOf(live0).find((v) => v.boxId === b.id && v.status === 'ngoi'); return sit ? sheetSitting(sit) : toast(chk.block, 'err'); }
-    const sh = openSheet(`${b.name} — Khách vãng lai`, html`
-      ${chk.warn ? html`<p class="warntext">⚠ ${chk.warn}</p>
-        ${chk.alternatives.length ? html`<p class="small muted">Box trống đủ ${s.freeMin / 60} giờ: ${chk.alternatives.map((id) => html`<button type="button" class="pill-btn" data-alt="${id}">${(live0.boxes.find((x) => x.id === id) || {}).name}</button>`)}</p>` : ''}` : ''}
+    // Lưới chọn box: mọi box đang trống (không có người ngồi), box đang chọn tô đậm
+    const sitting = (id) => liveOf(live0).some((v) => v.boxId === id && v.status === 'ngoi');
+    const freeNow = live0.boxes.filter((x) => x.active !== false && !sitting(x.id));
+    const noteOf = (x) => (checkCheckIn(x.id, cctx()).warn ? 'Có khách đặt sau' : `Trống đủ ${s.freeMin / 60} giờ`);
+    const sh = openSheet(`Khách vào · ${b.name}`, html`
+      <p class="small muted">Khách không đặt trước. Chọn box khách muốn ngồi:</p>
+      <div class="wgrid">${freeNow.map((x) => html`<button type="button" class="wpick ${x.id === b.id ? 'on' : ''}" data-alt="${x.id}"><b>${x.name}</b><small>${x.id === b.id ? 'Đang chọn' : noteOf(x)}</small></button>`)}</div>
+      ${chk.warn ? html`<p class="warntext">⚠ ${chk.warn}</p>` : ''}
       <div class="row">
-        <label>Số người<select name="people">${Array.from({ length: s.perBox }, (_, i) => html`<option value="${i + 1}">${i + 1}</option>`)}</select></label>
-        <label>Tên (không bắt buộc)<input name="name" autocomplete="off"></label>
-        <label>SĐT (không bắt buộc)<input name="phone" inputmode="tel" autocomplete="off"></label>
+        <label>Số người<select name="people">${Array.from({ length: s.perBox }, (_, i) => html`<option value="${i + 1}" ${String(i + 1) === String(keep.people) ? 'selected' : ''}>${i + 1}</option>`)}</select></label>
+        <label>Tên (không bắt buộc)<input name="name" autocomplete="off" value="${keep.name || ''}"></label>
+        <label>SĐT (không bắt buộc)<input name="phone" inputmode="tel" autocomplete="off" value="${keep.phone || ''}"></label>
       </div>
       <div class="actions"><button class="primary" data-act="walkin">Khách vào</button><button data-act="book">Đặt trước box này</button></div>`);
     const el = sh.el, val = (k) => $(`[name="${k}"]`, el).value;
@@ -126,7 +131,11 @@ export default async function render(root, ctx) {
       const input = { boxId: b.id, people: val('people'), name: val('name'), phone: val('phone') };
       sh.close(); await act(() => store.walkIn(input), `${b.name}: khách đã vào`);
     });
-    on(el, 'click', '[data-alt]', (e, x) => { sh.close(); sheetWalk(x.dataset.alt); });
+    on(el, 'click', '[data-alt]', (e, x) => {
+      if (x.dataset.alt === b.id) return;
+      const keep = { people: val('people'), name: val('name'), phone: val('phone') };   // đổi box giữ chữ đã gõ
+      sh.close(); sheetWalk(x.dataset.alt, keep);
+    });
     on(el, 'click', '[data-act="book"]', async () => { sh.close(); if (await openBooking(ctx, { date: today(), boxIds: [b.id] })) await draw(); });
   }
 

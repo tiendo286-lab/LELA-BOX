@@ -28,11 +28,17 @@ export default async function (h) {
   h.check(!!h.$('.now-line'), 'có vạch bây giờ');
   h.check(!!h.$('.bar.k-hint'), 'có thanh gợi ý vàng');
 
-  // Khách vãng lai: nút gợi ý
+  // Khách vào (không đặt trước): nút Khách vào, chọn box nào cũng được
   const sug = h.$('#btn-walk');
-  h.check(sug && sug.textContent.includes('Khách vãng lai → Box 1'), 'gợi ý Box 1 (trống lâu nhất, số nhỏ nhất)');
+  h.check(sug && sug.textContent.includes('Khách vào') && sug.textContent.includes('Box 1'), 'nút Khách vào, gợi ý Box 1 (trống lâu nhất, số nhỏ nhất)');
   await h.click('#btn-walk');
-  h.check(h.$('.sheet')?.textContent.includes('Box 1'), 'khung khách vãng lai có sẵn Box 1');
+  h.check(h.$('.sheet .wpick.on')?.textContent.includes('Box 1'), 'khung Khách vào chọn sẵn Box 1');
+  const picks = h.$$('.sheet .wpick').map((e) => e.dataset.alt);
+  h.check(picks.includes('b4') && picks.includes('b9') && !picks.includes('b2') && !picks.includes('b6'), 'lưới box: có box trống, không có box đang ngồi');
+  h.check(h.$('.sheet .wpick[data-alt="b4"]')?.textContent.includes('Có khách đặt'), 'box có lượt đặt sau ghi Có khách đặt');
+  await h.click('.sheet .wpick[data-alt="b9"]');
+  h.check(h.$('.sheet .wpick.on')?.textContent.includes('Box 9'), 'bấm Box 9 → chọn Box 9');
+  await h.click('.sheet .wpick[data-alt="b1"]');
   await h.fill('.sheet select[name="people"]', '2');
   await h.clickText('Khách vào', '.sheet button');
   h.check(!!bar('b1', 'sit'), 'Box 1 có thanh xanh mới');

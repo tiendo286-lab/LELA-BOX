@@ -309,3 +309,11 @@ html, body { font-family: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI'
 button, input, select, textarea { font-family: inherit; }
 h1, .topbar .brand, .login-hero h1, .dat-head h1 { font-family: 'Playfair Display', Georgia, serif; letter-spacing: .04em; }
 h2, h3, nav.tabs a, .pill, .st-badge { letter-spacing: .02em; }
+
+/* Khung Khách vào: lưới chọn box (08/12) */
+.wgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.wpick { min-height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 4px; border: 1px solid #cfded6; border-radius: 10px; background: #fff; }
+.wpick b { font-size: 15px; }
+.wpick small { font-size: 11px; color: var(--muted); }
+.wpick.on { background: var(--brand); border: 2px solid var(--brand); color: #fff; }
+.wpick.on small { color: #e4efe9; }
