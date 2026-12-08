@@ -93,3 +93,4 @@ body.dat-mode { background: #f5f8f6; margin: 0; }
 .dat-closed-on a { box-sizing: border-box; width: 100%; min-height: 50px; display: flex; align-items: center; justify-content: center; border-radius: 14px; text-decoration: none; }
 .dat-closed-on .dat-closed-go { background: var(--g); color: #fff; font-size: 16px; }
 .dat-closed-on .dat-closed-tel { border: 1px solid #cfded6; color: var(--ink); font-weight: 500; }
+.dat-field textarea { min-height: 64px; font-size: 16px; padding: 10px 14px; border: 1px solid #cfded6; border-radius: 12px; background: #fbfdfc; color: var(--ink); font-family: inherit; width: 100%; box-sizing: border-box; resize: vertical; }

@@ -356,3 +356,4 @@ h2, h3, nav.tabs a, .pill, .st-badge { letter-spacing: .02em; }
   .occ-day { grid-template-columns: 84px minmax(0, 1fr) 50px; font-size: 13px; }
   .occ-lost { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.bk-note { margin: 8px 0 0; padding: 8px 10px; background: #fff4d6; color: #5c4400; border-radius: 10px; font-size: 14px; white-space: pre-wrap; }

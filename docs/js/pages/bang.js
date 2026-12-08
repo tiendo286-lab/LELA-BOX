@@ -37,6 +37,7 @@ export default async function render(root, ctx) {
   const liveOf = (sn) => sn.visits.filter((v) => v.status === 'dat' || v.status === 'ngoi');
   const cctx = () => ({ settings: live0.settings, boxes: live0.boxes, customers: live0.customers, visits: liveOf(live0), now: ctx.now(), ignoreVisitIds: [] });
   const chanOf = (v) => { const k = snap.bookings.find((x) => x.id === v.bookingId); return k && k.channel === 'link' ? 'đặt qua link' : 'nhân viên ghi'; };
+  const noteOf = (v) => ((snap.bookings.find((x) => x.id === v.bookingId) || {}).note || '').trim();
   const findVisit = (id) => snap.visits.find((v) => v.id === id) || live0.visits.find((v) => v.id === id);
 
   // Hàng nút ngày: ‹ Ngày trước · Hôm nay + 6 ngày sau (đặt trước tối đa 7 ngày) · Chọn ngày (cả ngày đã qua)
@@ -160,7 +161,8 @@ export default async function render(root, ctx) {
     const sh = openSheet(`${b.name} — ${who(v)} đặt ${fmtMin(v.startMin)}`, html`
       <span class="st-badge st-dat">Đã đặt</span>
       <div class="card book"><b>${who(v)}</b>${c && c.phone ? html` · <a href="tel:${c.phone}">${fmtPhone(c.phone)}</a>` : ''}<br>
-        <span class="muted small">${fmtDay(v.date)} · giữ box ${fmtMin(v.startMin)}–${fmtMin(v.startMin + v.durMin)} · ${v.people} người · ${chanOf(v)}</span></div>
+        <span class="muted small">${fmtDay(v.date)} · giữ box ${fmtMin(v.startMin)}–${fmtMin(v.startMin + v.durMin)} · ${v.people} người · ${chanOf(v)}</span>
+        ${noteOf(v) ? html`<p class="bk-note">${noteOf(v)}</p>` : ''}</div>
       <div id="step" class="actions">
         ${v.date === today() ? html`<button class="primary" data-act="in">Khách vào</button><button data-act="noshow">Không đến</button>` : ''}
         <button data-act="move">Đổi box</button>${v.bookingId ? html`<button data-act="edit">Sửa phiếu</button>` : ''}

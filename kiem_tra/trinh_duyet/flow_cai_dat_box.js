@@ -43,9 +43,15 @@ export default async function (h) {
   await h.click('[data-kind="2-w"]');
   await h.fill('#dat-ten', 'Thu');
   await h.fill('#dat-sdt', '0912345678');
+  await h.fill('#dat-ghi', 'Đi 2 người, cần ổ cắm');
   await h.click('#dat-go');
   await h.waitFor(() => h.has('Đặt box thành công'));
   h.check(h.has('0901 234 567'), 'màn thành công hiện hotline');
+  const kv = (await store().snapshot('2026-11-19')).visits.find((v) => v.status === 'dat' && v.startMin === 1200 && v.boxId === 'b8');
+  await h.go('#/bang'); await h.waitFor('.lane[data-box]');
+  await h.click(`.bar[data-visit="${kv && kv.id}"]`);
+  h.check(h.$('.sheet')?.textContent.includes('Khách ghi: Đi 2 người, cần ổ cắm'), 'khung lượt đặt hiện ghi chú của khách');
+  await h.click('.sheet [data-act="close"]');
 
   // Tắt khách tự đặt
   await h.go('#/cai-dat');

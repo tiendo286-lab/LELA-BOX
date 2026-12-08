@@ -42,10 +42,13 @@ export default async function (h) {
   h.check(h.has('Nhập tên và số điện thoại'), 'nhắc bước còn thiếu');
   await h.fill('#dat-ten', 'Minh Anh');
   await h.fill('#dat-sdt', '0987 654 321');
+  h.check(h.$('#dat-ghi')?.getAttribute('maxlength') === '200', 'có ô Ghi chú (không bắt buộc), tối đa 200 chữ');
+  await h.fill('#dat-ghi', 'Cần ổ cắm');
   h.check(!h.$('#dat-go').disabled, 'đủ thông tin → nút Đặt box mở');
   await h.click('#dat-go');
   await h.waitFor(() => h.has('Đặt box thành công'));
   h.check(h.has('Đặt box thành công'), 'thấy Đặt box thành công');
+  h.check(sent && sent.note === 'Cần ổ cắm', 'gửi kèm ghi chú của khách');
   h.check(sent && 'captcha' in sent && !('token' in sent), 'gửi mã xác nhận đúng tên trường captcha (máy chủ đọc captcha)');
   h.check(/Giữ box tới\s*22:15/.test(h.text()), 'Giữ box tới 22:15');
   h.check(/Box\s*Tầng 2 · box thường/.test(h.text()), 'ghi Tầng 2 · box thường');

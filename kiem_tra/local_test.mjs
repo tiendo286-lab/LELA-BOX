@@ -107,6 +107,14 @@ await t('pubBook ghi kênh link + nhật ký', async () => {
   const k = snap.bookings.find((x) => x.id === v.bookingId);
   eq([k.channel, k.createdBy, v.log[0].action, v.boxId], ['link', 'Khách tự đặt', 'Khách tự đặt qua link', 'b1']);
 });
+await t('pubBook ghi chú của khách: lưu ở phiếu, dài quá thì báo', async () => {
+  const s = await pubStore(); await s.pubBook(P({ note: '  cần ổ cắm  ' }));
+  await s.login('u_a'); const k = (await s.snapshot(D)).bookings.find((x) => x.channel === 'link');
+  eq(k.note, 'Khách ghi: cần ổ cắm');
+  const s2 = await pubStore(); let m = '';
+  try { await s2.pubBook(P({ note: 'x'.repeat(201) })); } catch (e) { m = e.message; }
+  eq(m, 'Ghi chú dài quá (tối đa 200 chữ)');
+});
 await t('pubBook SĐT khách cũ: giữ tên cũ, tên gõ ghi ở phiếu', async () => {
   const s = await pubStore(); await s.login('u_a');
   const w = await s.walkIn({ boxId: 'b5', people: 1, name: 'Khách quen', phone: '0911000020' }); await s.checkOut(w.id); await s.logout();

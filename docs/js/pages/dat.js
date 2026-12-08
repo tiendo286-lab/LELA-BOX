@@ -24,7 +24,7 @@ export async function mount(outer, store) {
   const root = document.createElement('div');
   outer.replaceChildren(root);
   document.body.classList.add('dat-mode');
-  const S = { info: null, offset: 0, date: '', period: 0, slot: null, kind: '', avail: [], name: '', phone: '', token: '', done: null, sending: false, msg: '' };
+  const S = { info: null, offset: 0, date: '', period: 0, slot: null, kind: '', avail: [], name: '', phone: '', note: '', token: '', done: null, sending: false, msg: '' };
   let timer = null, alive = true, tsId = null;
   const now = () => clock.now() + S.offset;
   const ctxOf = () => ({ settings: { open: S.info.open, close: S.info.close }, now: now() });
@@ -99,6 +99,7 @@ export async function mount(outer, store) {
         <section><div class="dat-lab">Thông tin của bạn</div>
           <label class="dat-field">Tên<input id="dat-ten" autocomplete="name" placeholder="Ví dụ: Minh Anh" value="${S.name}"></label>
           <label class="dat-field">Số điện thoại<input id="dat-sdt" inputmode="tel" autocomplete="tel" placeholder="09xx xxx xxx" value="${S.phone}"></label>
+          <label class="dat-field">Ghi chú (không bắt buộc)<textarea id="dat-ghi" rows="2" maxlength="200" placeholder="Ví dụ: đi 2 người, cần ổ cắm, đến muộn 10 phút">${S.note}</textarea></label>
           ${needTs() ? html`<div id="dat-ts" class="dat-ts"></div>` : ''}
         </section>
       </div>
@@ -180,7 +181,7 @@ export async function mount(outer, store) {
     const k = S.avail.find((x) => kindKey(x) === S.kind);
     S.sending = true; S.msg = ''; renderBar();
     try {
-      const r = await store.pubBook({ date: S.date, startMin: S.slot, floor: k.floor, window: k.window, name: S.name.trim(), phone: phoneDigits(S.phone), captcha: S.token });
+      const r = await store.pubBook({ date: S.date, startMin: S.slot, floor: k.floor, window: k.window, name: S.name.trim(), phone: phoneDigits(S.phone), note: S.note.trim(), captcha: S.token });
       S.done = { ...r, name: S.name.trim(), dayLabel: dayLabel() };
       S.sending = false; paint(); window.scrollTo(0, 0);
     } catch (e) {
@@ -197,10 +198,11 @@ export async function mount(outer, store) {
   on(root, 'click', '[data-slot]', safe(async (e, b) => { S.slot = Number(b.dataset.slot); S.msg = ''; await loadAvail(); paint(); }));
   on(root, 'click', '[data-kind]', (e, b) => { if (b.disabled) return; S.kind = b.dataset.kind; S.msg = ''; paint(); });
   on(root, 'click', '#dat-go', submit);
-  on(root, 'click', '[data-again]', safe(async () => { Object.assign(S, { done: null, slot: null, kind: '', name: '', phone: '', token: '', msg: '' }); await pickDate(days()[0].d); }));
+  on(root, 'click', '[data-again]', safe(async () => { Object.assign(S, { done: null, slot: null, kind: '', name: '', phone: '', note: '', token: '', msg: '' }); await pickDate(days()[0].d); }));
   const onInput = (e) => {
     if (e.target.id === 'dat-ten') S.name = e.target.value;
     else if (e.target.id === 'dat-sdt') S.phone = e.target.value;
+    else if (e.target.id === 'dat-ghi') { S.note = e.target.value; return; }
     else return;
     S.msg = ''; renderBar();
   };

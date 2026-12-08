@@ -127,6 +127,8 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       const name = String(p.name || '').trim(), phone = normPhone(p.phone);
       if (!name) err('LOI', 'Nhập tên của bạn');
       if (name.length > 60) err('LOI', 'Tên dài quá');
+      const ghiKh = String(p.note || '').replace(/\s+/g, ' ').trim();
+      if (ghiKh.length > 200) err('LOI', 'Ghi chú dài quá (tối đa 200 chữ)');
       if (phone.length < 10 || phone.length > 11) err('LOI', 'Số điện thoại chưa đúng');
       const date = String(p.date), startMin = Number(p.startMin), start = atMs(date, startMin);
       if (start < now) err('LOI', 'Giờ này đã qua');
@@ -143,7 +145,7 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       // SĐT đã có: giữ tên khách cũ (người lạ không đổi được tên), tên gõ vào ghi ở phiếu để nhân viên so
       const old = st.customers.find((x) => normPhone(x.phone) === phone);
       const c = old || upsertCustomer({ name, phone });
-      const note = old && old.name !== name ? `Tên khách nhập: ${name}` : '';
+      const note = [old && old.name !== name ? `Tên khách nhập: ${name}` : '', ghiKh ? `Khách ghi: ${ghiKh}` : ''].filter(Boolean).join(' · ');
       const k = { id: id(), customerId: c.id, date, startMin, durMin, people: 1, channel: 'link', note, createdBy: 'Khách tự đặt', createdAt: now, wantFloor: want.floor, wantWindow: want.window };
       st.bookings.push(k);
       const v = { id: id(), bookingId: k.id, boxId, customerId: c.id, status: 'dat', date, startMin, durMin, inAt: null, outAt: null, people: 1, wantFloor: want.floor, wantWindow: want.window, log: [] };
