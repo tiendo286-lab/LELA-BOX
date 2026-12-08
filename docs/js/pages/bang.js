@@ -14,6 +14,7 @@ import { FEATURES } from '../features.js';
 
 const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const LEGEND = [['sit', 'Đang ngồi'], ['left', 'Còn trong 3 giờ miễn phí'], ['warn', 'Sắp hết 3 giờ'], ['over', 'Quá giờ'], ['book', 'Đã đặt (giữ box)'], ['done', 'Đã về / tự nhả'], ['hint', 'Gợi ý cho khách vãng lai']];
+const HELP = 'Khách không đặt trước: bấm Khách vào rồi chọn box. Bấm vào thanh để xem / cho khách vào, về; bấm chỗ trống để ghi phiếu. Bảng tự cập nhật mỗi 30 giây.';
 const dm = (iso) => `${Number(iso.slice(8, 10))}/${Number(iso.slice(5, 7))}`;
 const dowOf = (iso) => DOW[new Date(iso + 'T00:00:00Z').getUTCDay()];
 
@@ -27,8 +28,8 @@ export default async function render(root, ctx) {
     <div class="bb-top"><h2 class="bb-sum" id="bb-sum"></h2><div class="bb-days" id="bb-days"></div>
       <div class="bb-acts"><button type="button" id="btn-walk" class="bb-walk"></button><button type="button" id="btn-new" class="primary">+ Ghi phiếu</button></div></div>
     <div class="bb-card"><div class="grid-scroll"><div class="tl" id="tl"></div></div>
-      <div class="bb-legend">${LEGEND.map(([k, t]) => html`<span><i class="sw k-${k}"></i>${t}</span>`)}<span><i class="sw sw-now"></i>Bây giờ</span></div></div>
-    <p class="muted small">Khách không đặt trước: bấm Khách vào rồi chọn box. Bấm vào thanh để xem / cho khách vào, về; bấm chỗ trống để ghi phiếu. Bảng tự cập nhật mỗi 30 giây.</p></div>`);
+      <div class="bb-legend">${LEGEND.map(([k, t]) => html`<span class="${k === 'hint' ? 'lg-today' : ''}"><i class="sw k-${k}"></i>${t}</span>`)}<span class="lg-today"><i class="sw sw-now"></i>Bây giờ</span></div></div>
+    <p class="muted small" id="bb-help">${HELP}</p></div>`);
 
   const cust = (id) => snap.customers.find((c) => c.id === id) || (live0 && live0.customers.find((c) => c.id === id));
   const who = (v) => (v.customerId ? (cust(v.customerId) || {}).name : v.guestName) || 'Khách lẻ';
@@ -38,11 +39,21 @@ export default async function render(root, ctx) {
   const chanOf = (v) => { const k = snap.bookings.find((x) => x.id === v.bookingId); return k && k.channel === 'link' ? 'đặt qua link' : 'nhân viên ghi'; };
   const findVisit = (id) => snap.visits.find((v) => v.id === id) || live0.visits.find((v) => v.id === id);
 
+  // Hàng nút ngày: ‹ Ngày trước · Hôm nay + 6 ngày sau (đặt trước tối đa 7 ngày) · Chọn ngày (cả ngày đã qua)
   function drawDays() {
-    const t = today(), list = [0, 1, 2, 3].map((i) => addDays(t, i));
-    const other = !list.includes(date);
-    $('#bb-days', root).innerHTML = str(html`${list.map((d, i) => html`<button type="button" class="day ${d === date ? 'on' : ''}" data-date="${d}">${i === 0 ? 'Hôm nay' : `${dowOf(d)} ${dm(d)}`}</button>`)}
-      <label class="day day-pick ${other ? 'on' : ''}">${other ? fmtDay(date) : 'Chọn ngày…'}<input type="date" id="bb-date" value="${date}"></label>`);
+    const t = today(), list = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(t, i));
+    const past = date < t, later = date > list[6];   // ngày đã qua đứng ngay trước Hôm nay (theo thứ tự ngày)
+    const box = $('#bb-days', root);
+    box.innerHTML = str(html`<button type="button" class="day day-prev" id="bb-prev" title="Xem ngày trước">‹ Ngày trước</button>
+      ${past ? html`<span class="day day-past on">${fmtDay(date)}</span>` : ''}
+      ${list.map((d, i) => html`<button type="button" class="day ${d === date ? 'on' : ''}" data-date="${d}">${i === 0 ? 'Hôm nay' : `${dowOf(d)} ${dm(d)}`}</button>`)}
+      <label class="day day-pick ${later ? 'on' : ''}">${later ? fmtDay(date) : 'Chọn ngày…'}<input type="date" id="bb-date" value="${date}" max="${list[6]}"></label>`);
+    // Điện thoại: cuộn hàng nút cho thấy nút đang chọn (chỉ cuộn trong hàng, không cuộn trang)
+    const on = box.querySelector('.on');
+    if (on && box.scrollWidth > box.clientWidth) {
+      const l = on.offsetLeft - box.offsetLeft, r = l + on.offsetWidth;
+      if (l < box.scrollLeft) box.scrollLeft = l - 8; else if (r > box.scrollLeft + box.clientWidth) box.scrollLeft = r - box.clientWidth + 8;
+    }
   }
 
   function drawGrid() {
@@ -74,9 +85,14 @@ export default async function render(root, ctx) {
   function drawTop() {
     const act = live0.boxes.filter((b) => b.active !== false);
     const busy = act.filter((b) => live0.visits.some((v) => v.boxId === b.id && v.status === 'ngoi')).length;
-    $('#bb-sum', root).textContent = date === today()
+    const t = today(), n = (st) => snap.visits.filter((v) => v.date === date && v.status === st).length;
+    $('#bb-sum', root).textContent = date === t
       ? `${busy} box có khách · ${act.length - busy} trống`
-      : `${fmtDay(date)}: ${snap.visits.filter((v) => v.status === 'dat').length} lượt đặt`;
+      : date < t ? `${fmtDay(date)}: ${n('ve')} lượt đã về · ${n('vang')} không đến`
+        : `${fmtDay(date)}: ${n('dat')} lượt đặt`;
+    const past = date < t;
+    root.querySelectorAll('.bb-legend .lg-today').forEach((e) => { e.hidden = date !== t; });
+    $('#bb-help', root).textContent = past ? 'Ngày đã qua: chỉ xem. Bấm vào thanh để xem lượt khách.' : HELP;
     const sg = suggestWalkIn(cctx()), btn = $('#btn-walk', root);
     btn.disabled = !sg;
     btn.dataset.box = sg ? sg.boxId : '';
@@ -215,13 +231,15 @@ export default async function render(root, ctx) {
     const ax = axis(snap.settings), r = laneEl.getBoundingClientRect();
     const m = Math.round(ax.openMin + (e.clientX - r.left) / r.width * (ax.closeMin - ax.openMin));
     const t = today(), nowMin = fromMs(ctx.now()).min;
-    if (date < t || (date === t && m < nowMin - 30)) return toast('Giờ này đã qua', 'err');
+    if (date < t) return toast('Ngày này đã qua', 'err');
+    if (date === t && m < nowMin - 30) return toast('Giờ này đã qua', 'err');
     if (date === t && m <= nowMin + 15) return sheetWalk(b.id);
     const startMin = Math.min(Math.floor(m / 15) * 15, ax.closeMin - 60);
     if (await openBooking(ctx, { date, startMin, boxIds: [b.id] })) await draw();
   }
 
   on(root, 'click', '[data-date]', async (e, b) => { date = b.dataset.date; await draw(); });
+  on(root, 'click', '#bb-prev', async () => { const t = today(); date = addDays(date < t ? date : t, -1); await draw(); });
   on(root, 'change', '#bb-date', async (e, i) => { if (i.value) { date = i.value; await draw(); } });
   on(root, 'click', '.day-pick', (e, l) => { const i = $('#bb-date', l); if (e.target === i) return; try { i.showPicker(); } catch { i.focus(); } });
   on(root, 'click', '#btn-walk', (e, b) => { if (b.dataset.box) sheetWalk(b.dataset.box); });

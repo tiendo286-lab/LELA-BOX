@@ -93,5 +93,45 @@ export default async function (h) {
   h.check(!h.$('.now-line') && !h.$('.bar.k-hint'), 'ngày khác: không vạch bây giờ, không gợi ý');
   const sc = h.$('.grid-scroll');
   if (innerWidth <= 500) h.check(sc && sc.scrollWidth > sc.clientWidth, 'điện thoại: lưới cuộn ngang trong khung');
+
+  // Đủ 7 ngày: Hôm nay + 6 ngày sau, một hàng (điện thoại cuộn ngang trong khung)
+  const days = h.$$('[data-date]').map((e) => e.dataset.date);
+  h.check(days.length === 7 && days[0] === '2026-11-19' && days[6] === '2026-11-25', 'hàng nút đủ 7 ngày: 19/11 → 25/11 (' + days.join(',') + ')');
+  h.check(h.$('[data-date="2026-11-19"]')?.textContent.trim() === 'Hôm nay', 'nút đầu là Hôm nay');
+  const tops = new Set(h.$$('#bb-days > *').map((e) => e.offsetTop));
+  h.check(tops.size === 1, 'nút ngày nằm trên một hàng');
+  h.noOverflow('(hàng 7 ngày)');
+
+  // Xem lịch sử: nút Ngày trước
+  h.check(!!h.$('#bb-prev'), 'có nút xem ngày trước');
+  await h.click('[data-date="2026-11-19"]');
+  await h.click('#bb-prev');
+  h.check(h.has('Thứ 4, 18/11: 4 lượt đã về · 0 không đến'), 'hôm qua: tóm tắt 4 lượt đã về · 0 không đến');
+  h.check(h.$$('.bar.k-done').length === 4, 'hôm qua: 4 thanh xám Đã về');
+  h.check(!h.$('.now-line') && !h.$('.bar.k-hint') && !h.$('.bar.k-sit'), 'ngày đã qua: không vạch bây giờ, không gợi ý, không thanh đang ngồi');
+  const chip = h.$('#bb-days .day.on');
+  h.check(chip && chip.textContent.includes('18/11') && chip.nextElementSibling?.dataset.date === '2026-11-19', 'ngày đã qua tô đậm, đứng ngay trước Hôm nay');
+  if (innerWidth <= 500) { const r = h.$('#bb-prev').getBoundingClientRect(), bx = h.$('#bb-days').getBoundingClientRect(); h.check(r.left >= bx.left - 1 && r.right <= bx.right + 1, 'điện thoại: nút Ngày trước vẫn thấy khi xem ngày đã qua'); }
+  await h.click('#bb-prev'); await h.click('#bb-prev');
+  h.check(h.has('Thứ 2, 16/11: 4 lượt đã về · 1 không đến'), '16/11: 4 lượt đã về · 1 không đến');
+  h.check(!!bar('b9', 'gone'), '16/11: Box 9 không đến → thanh gạch');
+  // Bấm chỗ trống ngày đã qua: không mở phiếu, báo đã qua
+  await clickAt('b5', 720);
+  h.check(!h.$('.sheet') && h.has('Ngày này đã qua'), 'bấm chỗ trống ngày đã qua: báo Ngày này đã qua, không mở phiếu');
+  // Bấm thanh Đã về: vẫn mở khung xem lượt
+  await h.click(bar('b1', 'done'));
+  h.check(h.$('.sheet')?.textContent.includes('Vào 09:00'), 'bấm thanh Đã về mở khung xem lượt');
+  await h.click('.sheet [data-act="close"]');
+  // Ghi phiếu khi xem ngày đã qua → phiếu ngày hôm nay
+  await h.click('#btn-new');
+  await h.waitFor('.sheet #f-phieu');
+  h.check(h.$('.sheet select[name="date"]')?.value === '2026-11-19', 'Ghi phiếu khi xem ngày đã qua → phiếu hôm nay');
+  await h.click('.sheet [data-act="close"]');
+  // Ô chọn ngày cho chọn ngày quá khứ
+  await h.fill('#bb-date', '2026-11-13');
+  h.check(h.has('Thứ 6, 13/11: 4 lượt đã về · 1 không đến'), 'chọn ngày 13/11 trong ô Chọn ngày');
+  h.check(!h.$('#bb-date').min, 'ô chọn ngày không chặn ngày quá khứ');
+  await h.click('[data-date="2026-11-19"]');
+  h.check(h.has('box có khách') && !!h.$('.now-line'), 'về Hôm nay: lại có vạch bây giờ');
   h.noOverflow(); h.strange();
 }

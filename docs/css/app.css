@@ -73,8 +73,11 @@ h2 { font-size: 17px; margin: 0; }
 .sum { font-weight: 600; margin: 4px 0 10px; }
 .bb-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; }
 .bb-sum { margin: 0 8px 0 0; font-size: 20px; letter-spacing: -0.01em; }
-.bb-days { display: flex; gap: 6px; flex-wrap: wrap; }
-.bb-days .day { min-height: 38px; padding: 0 12px; font-size: 14px; display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); cursor: pointer; position: relative; }
+.bb-days { display: flex; gap: 6px; flex-wrap: nowrap; overflow-x: auto; min-width: 0; max-width: 100%; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.bb-days::-webkit-scrollbar { display: none; }
+.bb-days .day { flex: none; white-space: nowrap; min-height: 38px; padding: 0 12px; font-size: 14px; display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); cursor: pointer; position: relative; }
+.bb-days .day-prev { color: var(--muted); }
+.bb-legend [hidden] { display: none; }
 .bb-days .day.on { background: var(--soft); border: 2px solid var(--brand); color: #143d2f; font-weight: 600; }
 .bb-days .day-pick input { position: absolute; inset: 0; opacity: 0; width: 100%; margin: 0; cursor: pointer; }
 .bb-acts { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
@@ -118,6 +121,7 @@ h2 { font-size: 17px; margin: 0; }
   .tl-name { padding-left: 8px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; }
   .tl-name .tag { font-size: 11px; padding: 0 6px; }
   .bb-sum { font-size: 18px; width: 100%; }
+  .bb-days { width: 100%; }
   .bb-acts { margin-left: 0; width: 100%; } .bb-acts button { flex: 1; }
 }
 .nhac { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
