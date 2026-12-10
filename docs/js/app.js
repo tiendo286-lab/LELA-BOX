@@ -47,6 +47,67 @@ async function restart() {
   await render();
 }
 
+const RECOVER_HINT = 'Nếu email có tài khoản, thư sẽ tới trong vài phút. Mở thư, bấm đường dẫn trong đó (xem cả mục Thư rác).';
+
+// Quên mật khẩu (chỉ bản máy chủ thật): gõ email → máy chủ gửi thư → đường dẫn trong thư mở lại web để đặt mật khẩu mới
+function showForgot(email = '') {
+  root.innerHTML = str(html`<div class="login-page"><div class="login-hero"><h1>Lela Box</h1><p>Máy quầy và quản lý</p></div>
+  <div class="login card">
+    <h2>Quên mật khẩu</h2>
+    <form id="f-forgot"><p class="muted small">Gõ email đăng nhập. Web gửi thư có đường dẫn để anh/chị đặt mật khẩu mới.</p>
+      <label>Email<input name="email" type="email" required autocomplete="username" value="${email}"></label>
+      <button class="primary" type="submit">Gửi thư đặt lại mật khẩu</button>
+      <button type="button" class="linkish" id="back-login">← Quay lại đăng nhập</button></form>
+  </div></div>`);
+  $('#back-login', root).onclick = () => showLogin();
+  const f = $('#f-forgot', root);
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const b = f.querySelector('button[type=submit]'); b.disabled = true;
+    try {
+      await store.recover(f.email.value.trim(), location.origin + location.pathname);
+      f.innerHTML = str(html`<p class="ok-box"><b>Đã gửi thư tới ${f.email.value.trim()}</b>${RECOVER_HINT}</p>
+        <button type="button" class="linkish" id="back-login2">← Quay lại đăng nhập</button>`);
+      $('#back-login2', root).onclick = () => showLogin();
+    } catch (err) { b.disabled = false; toast(err.message, 'err'); }
+  });
+}
+
+function showReset() {
+  root.innerHTML = str(html`<div class="login-page"><div class="login-hero"><h1>Lela Box</h1><p>Máy quầy và quản lý</p></div>
+  <div class="login card">
+    <h2>Đặt mật khẩu mới</h2>
+    <form id="f-reset"><label>Mật khẩu mới<input name="pw" type="password" required minlength="6" autocomplete="new-password"></label>
+      <label>Gõ lại mật khẩu mới<input name="pw2" type="password" required minlength="6" autocomplete="new-password"></label>
+      <p class="muted small">Ít nhất 6 ký tự.</p>
+      <button class="primary" type="submit">Lưu mật khẩu mới</button></form>
+  </div></div>`);
+  const f = $('#f-reset', root);
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (f.pw.value.length < 6) return toast('Mật khẩu cần ít nhất 6 ký tự', 'err');
+    if (f.pw.value !== f.pw2.value) return toast('Hai lần gõ không giống nhau', 'err');
+    const b = f.querySelector('button[type=submit]'); b.disabled = true;
+    try {
+      await store.setPassword(f.pw.value);
+      me = await store.me();
+      if (me) { toast('Đã đổi mật khẩu'); render(); }
+      else { await store.logout(); await showLogin(); toast('Đã đổi mật khẩu. Đăng nhập bằng mật khẩu mới.'); }
+    } catch (err) { b.disabled = false; toast(err.message, 'err'); }
+  });
+}
+
+// Mở web từ đường dẫn trong thư: lấy phiên đặt lại, xoá mã khỏi thanh địa chỉ
+function takeRecovery() {
+  const hash = location.hash || '';
+  if (store.kind !== 'supabase' || !/[#&](type=recovery|error_code=|error=)/.test(hash)) return false;
+  const r = store.takeRecovery(hash);
+  history.replaceState(null, '', location.pathname + location.search + '#/bang');
+  if (!r) return false;
+  if (r.error) { showLogin().then(() => toast('Đường dẫn đặt lại mật khẩu đã hết hạn hoặc đã dùng — bấm "Quên mật khẩu?" để lấy thư mới', 'err')); return true; }
+  me = null; showReset(); return true;
+}
+
 async function showLogin() {
   const staff = store.kind === 'local' ? await store.listStaff() : [];
   root.innerHTML = str(html`<div class="login-page"><div class="login-hero"><h1>Lela Box</h1><p>Máy quầy và quản lý</p></div>
@@ -57,13 +118,16 @@ async function showLogin() {
         ${staff.map((u) => html`<button type="button" data-login="${u.id}">${u.name}</button>`)}`
       : html`<form id="f-login"><label>Email<input name="email" type="email" required autocomplete="username"></label>
         <label>Mật khẩu<input name="pw" type="password" required autocomplete="current-password"></label>
-        <button class="primary" type="submit">Đăng nhập</button></form>`}
+        <button class="primary" type="submit">Đăng nhập</button>
+        <button type="button" class="linkish" id="forgot">Quên mật khẩu?</button></form>`}
   </div>
   <div class="login-info"><div><b>Máy quầy</b>Dùng tài khoản chung của quầy. Vào Bảng box và Khách.</div>
     <div><b>Chủ</b>Thêm Báo cáo và Cài đặt (tầng, cửa sổ, bật tắt khách tự đặt).</div></div>
   </div>`);
   on(root, 'click', '[data-login]', async (e, b) => { me = await store.login(b.dataset.login); render(); });
   const f = $('#f-login', root);
+  const fg = $('#forgot', root);
+  if (fg) fg.onclick = () => showForgot(f.email.value.trim());
   if (f) f.addEventListener('submit', async (e) => {
     e.preventDefault();
     try { me = await store.login(f.email.value, f.pw.value); render(); } catch (err) { toast(err.message, 'err'); }
@@ -75,6 +139,7 @@ function clockText() { return fmtMin(fromMs(clock.now()).min); }
 async function render() {
   if (cleanup) { try { cleanup(); } catch { /* bỏ qua */ } cleanup = null; }
   closeSheets();
+  if (takeRecovery()) return;
   // Trang khách tự đặt: không cần đăng nhập, không có thanh / tab nhân viên
   if ((location.hash || '').split('?')[0] === '#/dat') {
     try { const m = await import('./pages/dat.js'); cleanup = (await m.mount(root, store)) || null; }

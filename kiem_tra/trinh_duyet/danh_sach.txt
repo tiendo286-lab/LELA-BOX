@@ -29,3 +29,5 @@ flow_dat - phone 2026-11-19T14:32 #/dat
 flow_dat_toi - phone 2026-11-19T21:50 #/dat
 flow_cai_dat_box chu -
 flow_cai_dat_box chu phone
+flow_quen_mk - - 2026-11-19T14:32 #/bang store=supabase
+flow_quen_mk - phone 2026-11-19T14:32 #/bang store=supabase

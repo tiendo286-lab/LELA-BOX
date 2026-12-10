@@ -66,6 +66,38 @@ export function createSupabaseStore({ supabaseUrl, anonKey }) {
 
     async me() { if (!session) return null; try { return await rpc('app_me'); } catch { return null; } },
     async login(email, password) { await auth('token?grant_type=password', { email, password }); const u = await rpc('app_me'); if (!u) { keep(null); throw new StoreError('QUYEN', 'Email này chưa được Chủ gán vai trò'); } return u; },
+    // Quên mật khẩu: máy chủ gửi thư có đường dẫn quay về đúng trang web này (Supabase › URL Configuration phải cho phép địa chỉ web).
+    async recover(email, back) {
+      const r = await fetch(`${base}/auth/v1/recover?redirect_to=${encodeURIComponent(back)}`, { method: 'POST', headers: { apikey: anonKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
+      if (r.ok) return true;
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 429) throw new StoreError('LOI', 'Gửi thư nhiều lần quá — chờ khoảng 1 giờ rồi thử lại');
+      throw new StoreError('LOI', j.msg || j.error_description || `Không gửi được thư (${r.status})`);
+    },
+    // Đường dẫn trong thư mở web với #access_token=…&type=recovery (hoặc #error_code=… khi hết hạn)
+    takeRecovery(hash) {
+      const kv = {};
+      for (const part of String(hash || '').replace(/^#/, '').split('&')) {
+        const i = part.indexOf('=');
+        if (i > 0) { try { kv[decodeURIComponent(part.slice(0, i))] = decodeURIComponent(part.slice(i + 1).replace(/\+/g, ' ')); } catch { /* bỏ qua */ } }
+      }
+      const h = { get: (k) => kv[k] || null };
+      if (h.get('error_code') || h.get('error')) return { error: h.get('error_code') || h.get('error') };
+      if (h.get('type') !== 'recovery' || !h.get('access_token')) return null;
+      keep({ access_token: h.get('access_token'), refresh_token: h.get('refresh_token'), expires_at: Date.now() + (Number(h.get('expires_in')) || 3600) * 1000 });
+      return { ok: true };
+    },
+    async setPassword(pw) {
+      const t = await token();
+      if (!t) throw new StoreError('QUYEN', 'Đường dẫn đặt lại đã hết hạn — bấm Quên mật khẩu để lấy thư mới');
+      const r = await fetch(`${base}/auth/v1/user`, { method: 'PUT', headers: { apikey: anonKey, Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) });
+      if (r.ok) return true;
+      const j = await r.json().catch(() => ({}));
+      const m = String(j.msg || j.error_description || '');
+      if (/different from the old/i.test(m)) throw new StoreError('LOI', 'Mật khẩu mới phải khác mật khẩu cũ');
+      if (/at least|weak/i.test(m)) throw new StoreError('LOI', 'Mật khẩu quá ngắn hoặc quá dễ — dùng ít nhất 6 ký tự');
+      throw new StoreError('LOI', m || `Không đổi được mật khẩu (${r.status})`);
+    },
     async logout() { try { const t = await token(); if (t) await fetch(`${base}/auth/v1/logout`, { method: 'POST', headers: { apikey: anonKey, Authorization: `Bearer ${t}` } }); } catch { /* bỏ qua */ } keep(null); },
     listStaff: () => rpc('app_staff_list'),
     saveStaff: (u) => rpc('app_staff_save', { p: u }),

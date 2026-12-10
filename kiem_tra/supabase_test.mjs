@@ -26,4 +26,37 @@ await t('kết quả {__error: "QUYEN: …"} → báo lỗi QUYEN', async () => 
   globalThis.localStorage = realLS; void store;
 });
 
+// Quên mật khẩu
+await t('recover gửi email + địa chỉ quay về', async () => {
+  const s = createSupabaseStore({ supabaseUrl: 'https://x.supabase.co', anonKey: 'k' });
+  let call = null;
+  globalThis.fetch = async (url, o) => { call = { url, o }; return { ok: true, status: 200, json: async () => ({}) }; };
+  eq(await s.recover('a@b.vn', 'https://tiendo286-lab.github.io/LELA-BOX/'), true);
+  eq(call.url, 'https://x.supabase.co/auth/v1/recover?redirect_to=https%3A%2F%2Ftiendo286-lab.github.io%2FLELA-BOX%2F');
+  eq(JSON.parse(call.o.body), { email: 'a@b.vn' });
+});
+await t('recover bị giới hạn (429) → báo chờ', async () => {
+  const s = createSupabaseStore({ supabaseUrl: 'https://x.supabase.co', anonKey: 'k' });
+  globalThis.fetch = async () => ({ ok: false, status: 429, json: async () => ({ msg: 'rate limit' }) });
+  try { await s.recover('a@b.vn', 'x'); eq('không lỗi', 'LOI'); } catch (e) { eq(e.code, 'LOI'); eq(/chờ/.test(e.message), true); }
+});
+await t('takeRecovery: đường dẫn hợp lệ / hết hạn / không liên quan', async () => {
+  const realLS = globalThis.localStorage; globalThis.localStorage = mem();
+  const s = createSupabaseStore({ supabaseUrl: 'https://x.supabase.co', anonKey: 'k' });
+  eq(s.takeRecovery('#/bang'), null);
+  eq(s.takeRecovery('#error=access_denied&error_code=otp_expired&error_description=x'), { error: 'otp_expired' });
+  eq(s.takeRecovery('#access_token=AT&expires_in=3600&refresh_token=RT&token_type=bearer&type=recovery'), { ok: true });
+  let call = null;
+  globalThis.fetch = async (url, o) => { call = { url, o }; return { ok: true, status: 200, json: async () => ({ id: 'u' }) }; };
+  eq(await s.setPassword('moi123'), true);
+  eq([call.url, call.o.method, call.o.headers.Authorization, JSON.parse(call.o.body).password], ['https://x.supabase.co/auth/v1/user', 'PUT', 'Bearer AT', 'moi123']);
+  globalThis.fetch = async () => ({ ok: false, status: 422, json: async () => ({ msg: 'New password should be different from the old password.' }) });
+  try { await s.setPassword('moi123'); eq('không lỗi', 'LOI'); } catch (e) { eq(e.message, 'Mật khẩu mới phải khác mật khẩu cũ'); }
+  globalThis.localStorage = realLS;
+});
+await t('setPassword khi chưa có phiên → báo hết hạn', async () => {
+  const s = createSupabaseStore({ supabaseUrl: 'https://x.supabase.co', anonKey: 'k' });
+  try { await s.setPassword('moi123'); eq('không lỗi', 'QUYEN'); } catch (e) { eq(e.code, 'QUYEN'); }
+});
+
 done();
