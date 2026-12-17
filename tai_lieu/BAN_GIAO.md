@@ -13,6 +13,7 @@ Cập nhật: 03/12/2026 — **đặt chỗ (khách tự đặt qua link) + bả
 - Anh chốt 03/12: phiếu nhân viên ghi cũng giữ tối đa 3 giờ; tạm dừng đặt online 30 phút khi dồn 10 phiếu / 10 phút.
 - Lỗi nhỏ để sau: SĐT "+84 0…" đọc sai; link TikTok / hotline chưa kiểm dạng; nhắc "không chuyển được" luôn ghi "box còn khách"; tạm ngừng box còn lượt đặt xa chưa cảnh báo.
 - 10/12/2026 (web 2026.12.10.1): màn đăng nhập có nút **Quên mật khẩu?** — gửi thư (`/auth/v1/recover`, quay về `location.origin + pathname`), đường dẫn trong thư mở màn Đặt mật khẩu mới (`takeRecovery` trong `app.js`, `PUT /auth/v1/user`). Cần ở Supabase › Authentication › URL Configuration: Site URL = `https://tiendo286-lab.github.io/LELA-BOX/` (chưa xác nhận anh đã đặt). Bài thử `flow_quen_mk` (máy chủ giả bằng fetch, `store=supabase`).
+- 18/12/2026 (web 2026.12.18.1): đã điền Site Key Turnstile vào `config.js` (chỉ bật khi `store = supabase`; bản chạy thử trên máy không có ô). Widget Cloudflare tên "Lela Box", hostname `tiendo286-lab.github.io`. Secret Key do anh Tiến tự dán vào `app_secrets` (k = 'turnstile') sau khi web đã hiện ô — chưa xác nhận anh đã dán. Mã `~/.milano_sbp` (lưu 17/12) KHÔNG vào được dự án Lela (Management API báo thiếu quyền).
 - Bài thử: `kiem_tra/chay_het.sh` (31 bài giao diện, cột 4–6 của `danh_sach.txt` = giờ / trang / `ban=1`); SQL cục bộ: `kiem_tra/csdl_cuc_bo.py` (pgserver).
 
 ## Lịch sử cũ (19–20/11)
