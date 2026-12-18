@@ -11,7 +11,7 @@ import { html, str, $, on, raw } from '../ui.js';
 export const NOTE = 'Lela Working Box Coffee xin phép các bạn chỉ giữ chỗ trong vòng 15 phút. Nếu có thay đổi thời gian trong quá trình nhận box, vui lòng liên hệ hotline của quán.';
 export const HOTLINE = '0366 928 097';   // lấy từ menu (anh Tiến 18/12); máy chủ có shop_phone thì dùng số đó
 export const ADDRESS = 'Tầng 3 · 32 Lô 11 Lê Hồng Phong, Hải An, Hải Phòng';
-export const MAP_URL = '';               // anh Tiến sẽ gửi link Google Maps — điền vào đây thì nút "Chỉ đường" tự hiện
+export const MAP_URL = 'https://share.google/DwqoohXGdbFOdcy2W';   // link Google của quán (anh Tiến gửi 18/12) — nút "Chỉ đường"
 const IMG = 'img/dat/';
 const HOLD = 180;                        // giữ box 3 giờ (hold_min ở máy chủ)
 const PERIODS = [['Sáng', 0, 720], ['Chiều', 720, 1080], ['Tối', 1080, 1441]];

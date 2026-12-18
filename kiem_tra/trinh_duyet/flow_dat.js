@@ -20,6 +20,9 @@ export default async function (h) {
   h.check(h.$('.dat-band img')?.getAttribute('alt') === 'LELA Working Box Coffee', 'đầu trang là logo LELA Working Box Coffee');
   h.check(h.has('Giữ box của bạn') && h.has('Mở cửa 8:00 – 23:00'), 'có lời giới thiệu + giờ mở cửa');
   h.check(h.has('0366 928 097') && h.$('a.dat-tel')?.getAttribute('href') === 'tel:0366928097', 'có hotline 0366 928 097 bấm gọi được');
+  const map = h.$('a.dat-map');
+  h.check(map && /^https:\/\//.test(map.getAttribute('href')) && map.target === '_blank' && /noopener/.test(map.rel) && map.textContent.includes('Chỉ đường'),
+    'có nút Chỉ đường (Google Maps) mở tab mới');
   h.check(!h.has('Nhóm trên 3 người') && !/tiktok/i.test(h.text()) && !h.has('miễn phí 3 giờ'), 'bỏ câu nhóm trên 3 người, bỏ TikTok, bỏ giá');
   h.check(h.has('Không gian Lela') && h.$$('.dat-strip img').length === 3, 'có 3 ảnh không gian quán');
   h.check(!h.$('[data-day]') && !h.$('#dat-ten'), 'chưa nhập số thì chưa hiện phần chọn giờ');

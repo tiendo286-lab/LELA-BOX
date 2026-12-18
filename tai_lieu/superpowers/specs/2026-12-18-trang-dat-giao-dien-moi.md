@@ -10,7 +10,7 @@ Trạng thái: **ĐÃ CHỐT 18/12** (anh Tiến: "dùng menu này luôn, chốt
    - Hiện **tên che bớt** (vd "M*** A**").
 4. **Bỏ câu** "Nhóm trên 3 người, nhắn Lela Box qua TikTok để giữ nhiều box".
 6. (18/12) Anh gửi logo + ảnh quán + menu, bảo "thiết kế lại giao diện cho thật đẹp" → **dùng lại ảnh quán** (thay cho ý "không cần ảnh" lúc trước). Hotline lấy từ menu: **0366 928 097**. Em tự thêm (chưa hỏi): địa chỉ "Tầng 3 · 32 Lô 11 Lê Hồng Phong, Hải An, Hải Phòng" + "Mở cửa 8:00 – 23:00" (lấy từ menu). Màu theo logo: xanh `#113f1d`, kem `#f8f0dc`. Ảnh đã thu nhỏ để ở `tai_lieu/anh_trang_dat/` (chưa đưa lên git).
-7. (18/12) Anh sẽ đưa **link Google Maps** — chờ link. Đã vẽ nút "Chỉ đường (Google Maps)" dưới địa chỉ ở màn ① (chưa gắn link).
+7. (18/12) Anh đưa **link Google Maps** (`https://share.google/DwqoohXGdbFOdcy2W`) — đã gắn vào nút "Chỉ đường" (web 2026.12.18.3). Đã vẽ nút "Chỉ đường (Google Maps)" dưới địa chỉ ở màn ① (chưa gắn link).
 8. (18/12) **Đưa menu tham khảo vào trang**: màn ① có mục "Menu" (ảnh menu anh gửi, bấm xem lớn) — trên menu có giá, anh tự yêu cầu nên đây là ngoại lệ của ý "bỏ giá". Ảnh menu đang ghi "chạy thử đến hết 08/11" — hỏi anh có bản mới không.
 5. Đầu trang **chỉ còn "LELA WORKING BOX COFFEE"** (thay tên "Lela Box", bỏ dòng "Đặt box trước, miễn phí 3 giờ đầu khi gọi đồ"); vẫn giữ chữ nhỏ "Hải Phòng" ở trên.
 2. Phần giới thiệu gồm: **hotline quán**. (Lúc đầu có ảnh quán, giá, TikTok — anh bảo **bỏ giá**, **bỏ link TikTok**, **không cần ảnh quán**.)
