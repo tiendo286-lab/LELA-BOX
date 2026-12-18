@@ -1,6 +1,6 @@
 # Trang quản lý: danh sách khách sắp đến · trang Khách có sẵn danh sách · nhắc gọi khách từng không đến · ngày nghỉ, giờ riêng
 
-18/12/2026 · anh Tiến chọn qua ô chọn trong phiên VS Code. Trạng thái: **chờ anh "chốt"**.
+18/12/2026 · anh Tiến chọn qua ô chọn trong phiên VS Code. Trạng thái: **anh đã chốt 18/12/2026** ("Chốt, làm đi"), làm theo 3 đợt.
 
 ## Vì sao
 
