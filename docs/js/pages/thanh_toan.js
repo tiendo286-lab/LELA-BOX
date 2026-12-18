@@ -1,7 +1,7 @@
 // Màn thanh toán & khách về: giờ ngồi thêm, khuyến mãi / voucher, giảm tay (PIN), tách bill, trả chung, chia tiền, in hoá đơn.
 import { html, str, $, $$, on, openSheet, toast, showError } from '../ui.js';
 import { fmtMoney, settle } from '../money.js';
-import { fmtMin, fmtDur, fromMs, atMs, toMin, dayWindow, addDays } from '../time.js';
+import { fmtMin, fmtDur, fromMs, atMs, toMin, dayWindow, daySettings, addDays } from '../time.js';
 import { receiptHtml, printHtml } from '../print.js';
 import { askPin } from './pin.js';
 
@@ -27,7 +27,7 @@ export async function openPay(ctx, visitId, after) {
   }
   // Giờ ra mặc định = lúc này; quên bấm qua giờ đóng cửa ngày vào → giờ đóng cửa ngày đó
   const inDate = fromMs(v.inAt).date;
-  const closeMs = atMs(inDate, dayWindow(s).closeMin);
+  const closeMs = atMs(inDate, dayWindow(daySettings(s, inDate)).closeMin);   // giờ đóng của chính ngày vào (đợt 3)
   const useNow = !sitting || now <= closeMs;
   const defMin = fromMs(useNow ? now : closeMs).min;
 

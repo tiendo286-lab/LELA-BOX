@@ -454,3 +454,7 @@ h2, h3, nav.tabs a, .pill, .st-badge { letter-spacing: .02em; }
 #f-nghi .nghi-time.off input[type=time] { opacity: .45; }
 .nghi-anh-list { padding-left: 18px; margin: 8px 0; }
 .nghi-anh-list li { margin: 6px 0; }
+/* Dòng báo ngày riêng trên Bảng box / Lịch (đợt 3) */
+.day-note { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; padding: 8px 12px; margin: 0 0 8px; border-radius: 10px; background: var(--book); color: var(--book-ink); font-size: 14px; overflow-wrap: anywhere; }
+.day-note.nghi { background: var(--over); color: var(--over-ink); }
+.day-note[hidden] { display: none; }

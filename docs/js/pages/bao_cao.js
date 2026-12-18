@@ -17,13 +17,14 @@ const bar = (x) => html`<i class="occ-bar"><i style="${`width:${Math.min(100, x 
 // Mục "Hiệu suất lấp box": tỷ lệ chung + so kỳ trước, 3 buổi, từng ngày, từng box + nhóm, giờ mất do đặt không đến.
 function occCard(oc, prev, pf, pt, s) {
   const { openMin, closeMin } = dayWindow(s);
+  const hasSpecial = (s.specialDays || []).some((d) => oc.days.some((x) => x.date === d.date));   // khoảng xem có ngày nghỉ / giờ riêng
   const diff = oc.pct != null && prev.pct != null ? Math.round((oc.pct - prev.pct) * 10) / 10 : null;
   const diffTxt = diff == null ? '' : diff > 0 ? `+${vn(diff)} điểm` : diff < 0 ? `−${vn(-diff)} điểm` : 'bằng kỳ trước';
   const low = (b) => b.pct != null && oc.pct != null && b.pct < oc.pct / 2;
   const L = oc.lost;
   const chan = (label, c) => html`<tr><td>${label}</td><td class="num">${c.booked}</td><td class="num">${c.count}</td><td class="num">${pct(c.pct)}</td><td class="num">${fmtDur(c.minutes)}</td></tr>`;
   return html`<section class="card occ"><h2>Hiệu suất lấp box</h2>
-    <p class="small muted">Box có khách ngồi được bao nhiêu phần thời gian mở cửa (${fmtMin(openMin)}–${fmtMin(closeMin)}). 100% là cả ${oc.boxes.length} box kín khách suốt giờ mở cửa.</p>
+    <p class="small muted">Box có khách ngồi được bao nhiêu phần thời gian mở cửa (${fmtMin(openMin)}–${fmtMin(closeMin)}). 100% là cả ${oc.boxes.length} box kín khách suốt giờ mở cửa.${hasSpecial ? ' Ngày nghỉ không tính, ngày giờ riêng tính theo giờ riêng.' : ''}</p>
     <div class="occ-top">
       <div class="occ-big"><span>Lấp chung</span><b>${pct(oc.pct)}</b>
         <small>${gio(oc.minutes)} giờ khách ngồi trên ${gio(oc.capMin)} giờ box mở cửa</small>
@@ -31,7 +32,7 @@ function occCard(oc, prev, pf, pt, s) {
       <div class="occ-parts">${oc.parts.map((p) => html`<div class="occ-part"><span>${p.label} ${hh(p.fromMin)}–${hh(p.toMin)}</span><b>${pct(p.pct)}</b>${bar(p.pct)}</div>`)}</div>
     </div>
     <h3>Theo từng ngày</h3>
-    <div class="occ-days">${oc.days.slice().reverse().map((d) => html`<div class="occ-day"><span>${fmtDay(d.date)}</span>${bar(d.pct)}<b>${pct(d.pct)}</b></div>`)}</div>
+    <div class="occ-days">${oc.days.slice().reverse().map((d) => html`<div class="occ-day"><span>${fmtDay(d.date)}</span>${bar(d.pct)}<b>${d.closed ? 'Nghỉ' : pct(d.pct)}</b></div>`)}</div>
     <h3>Từng box</h3>
     <p class="small muted">Box lấp thấp nhất ở trên; tô vàng là box lấp chưa tới một nửa mức chung.</p>
     <div class="scroll-x"><table class="tbl t-boxocc"><thead><tr><th>Box</th><th>Tầng</th><th>Loại</th><th class="num">Lấp</th><th class="num">Lượt mỗi ngày</th><th class="num">Ngồi trung bình</th></tr></thead>

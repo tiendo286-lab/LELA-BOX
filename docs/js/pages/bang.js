@@ -1,7 +1,7 @@
 // Bảng box theo giờ (máy quầy): mỗi box một dòng, trục giờ mở → đóng cửa, thanh màu theo lượt.
 // Bấm thanh → khung lượt; bấm chỗ trống → khách vãng lai (giờ hiện tại) hoặc ghi phiếu sẵn box + giờ.
 import { html, str, $, on, openSheet, toast, showError } from '../ui.js';
-import { fmtMin, fmtDur, fromMs, addDays, fmtDay, atMs } from '../time.js';
+import { fmtMin, fmtDur, fromMs, addDays, fmtDay, atMs, daySettings, dayNote } from '../time.js';
 import { fmtPhone, noShowsOf, calledLog } from '../board.js';
 import { checkCheckIn, clashes, holdRange, suggestWalkIn } from '../rules.js';
 import { bars, axis } from '../timeline.js';
@@ -36,6 +36,7 @@ export default async function render(root, ctx) {
   root.innerHTML = str(html`<div class="bb">
     <div class="bb-top"><h2 class="bb-sum" id="bb-sum"></h2><div class="bb-days" id="bb-days"></div>
       <div class="bb-acts"><button type="button" id="btn-walk" class="bb-walk"></button><button type="button" id="btn-new" class="primary">+ Ghi phiếu</button></div></div>
+    <div class="day-note" id="day-note" hidden></div>
     <div class="bb-view"><span class="seg2" id="bb-view"><button type="button" data-view="grid">Bảng giờ</button><button type="button" data-view="list">Danh sách</button></span></div>
     <div class="bb-card"><div class="bb-range" id="bb-range" hidden></div><div class="grid-scroll"><div class="tl" id="tl"></div></div>
       <div class="bb-legend">${LEGEND.map(([k, t]) => html`<span><i class="sw k-${k}"></i>${t}</span>`)}<span class="lg-today"><i class="sw sw-now"></i>Bây giờ</span></div></div>
@@ -73,14 +74,14 @@ export default async function render(root, ctx) {
   }
 
   function drawGrid() {
-    const s = snap.settings, isToday = date === today(), nowMin = fromMs(ctx.now()).min;
-    const ax0 = axis(s), cut = isToday ? Math.floor(nowMin / 60) * 60 - 180 : null;   // Hôm nay: bỏ giờ cách đây hơn 3 tiếng
+    const s = snap.settings, isToday = date === today(), nowMin = fromMs(ctx.now()).min, ds = daySettings(s, date);
+    const ax0 = axis(ds), cut = isToday ? Math.floor(nowMin / 60) * 60 - 180 : null;   // Hôm nay: bỏ giờ cách đây hơn 3 tiếng
     const canCut = cut != null && cut > ax0.openMin && cut < ax0.closeMin - 60;
-    const ax = canCut && !full ? axis(s, cut) : ax0, span = ax.closeMin - ax.openMin;
+    const ax = canCut && !full ? axis(ds, cut) : ax0, span = ax.closeMin - ax.openMin;
     curAx = ax;
     const rg = $('#bb-range', root);
     rg.hidden = !canCut;
-    if (canCut) rg.innerHTML = str(html`<span class="muted">Khung giờ:</span><span class="seg2"><button type="button" class="${full ? '' : 'on'}" data-full="0">Từ ${fmtMin(axis(s, cut).openMin)}</button><button type="button" class="${full ? 'on' : ''}" data-full="1">Cả ngày ${fmtMin(ax0.openMin)}–${fmtMin(ax0.closeMin)}</button></span>`);
+    if (canCut) rg.innerHTML = str(html`<span class="muted">Khung giờ:</span><span class="seg2"><button type="button" class="${full ? '' : 'on'}" data-full="0">Từ ${fmtMin(axis(ds, cut).openMin)}</button><button type="button" class="${full ? 'on' : ''}" data-full="1">Cả ngày ${fmtMin(ax0.openMin)}–${fmtMin(ax0.closeMin)}</button></span>`);
     $('#tl', root).style.setProperty('--hours', span / 60);
     const pct = (m) => ((Math.min(Math.max(m, ax.openMin), ax.closeMin) - ax.openMin) / span * 100).toFixed(3) + '%';
     const wid = (a, b) => ((Math.min(b, ax.closeMin) - Math.max(a, ax.openMin)) / span * 100).toFixed(3) + '%';
@@ -194,6 +195,10 @@ export default async function render(root, ctx) {
       : date < t ? `${fmtDay(date)}: ${n('ve')} lượt đã về · ${n('vang')} không đến`
         : `${fmtDay(date)}: ${n('dat')} lượt đặt`;
     root.querySelectorAll('.bb-legend .lg-today').forEach((e) => { e.hidden = date !== t; });
+    // Ngày nghỉ / giờ riêng (đợt 3): dòng báo trên bảng, cả Bảng giờ lẫn Danh sách
+    const dn = dayNote(snap.settings, date), dnEl = $('#day-note', root);
+    dnEl.hidden = !dn; dnEl.classList.toggle('nghi', !!(dn && dn.closed));
+    dnEl.innerHTML = dn ? str(html`<b>${dn.title}</b>${dn.note ? html`<span>${dn.note}</span>` : ''}`) : '';
     const sg = suggestWalkIn(cctx()), btn = $('#btn-walk', root);
     btn.disabled = !sg;
     btn.dataset.box = sg ? sg.boxId : '';
@@ -344,7 +349,7 @@ export default async function render(root, ctx) {
     if (e.target.closest('.bar, .bar-side')) return;
     const b = boxOf(laneEl.dataset.box);
     if (b.active === false) return toast(`${b.name} đang tạm ngừng`, 'err');
-    const ax = curAx || axis(snap.settings), r = laneEl.getBoundingClientRect();
+    const ax = curAx || axis(daySettings(snap.settings, date)), r = laneEl.getBoundingClientRect();
     const m = Math.round(ax.openMin + (e.clientX - r.left) / r.width * (ax.closeMin - ax.openMin));
     const t = today(), nowMin = fromMs(ctx.now()).min;
     if (date < t) return toast('Ngày này đã qua', 'err');

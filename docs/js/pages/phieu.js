@@ -1,6 +1,6 @@
 // Phiếu đặt trước (tạo / sửa / huỷ) — dùng chung cho Lịch, Bảng box, Khách.
 import { html, str, $, openSheet, toast, showError } from '../ui.js';
-import { fmtMin, fmtDay, fromMs, addDays, slots, atMs, dayWindow } from '../time.js';
+import { fmtMin, fmtDay, fromMs, addDays, slots, atMs, dayWindow, daySettings } from '../time.js';
 import { checkBooking, clashes, normPhone } from '../rules.js';
 
 const CHANNELS = [['tiktok', 'TikTok'], ['facebook', 'Facebook'], ['zalo', 'Zalo'], ['goi', 'Gọi điện'], ['truc_tiep', 'Trực tiếp']];
@@ -23,8 +23,8 @@ export async function openBooking(ctx, opts = {}) {
   const cust = booking ? snap.customers.find((c) => c.id === booking.customerId) || {} : opts.customer || {};
   const openVisits = mine.filter((v) => v.status === 'dat');
   const nowMin = fromMs(ctx.now()).min;
-  const startsOf = (d) => slots(s, 15).filter((m) => m <= dayWindow(s).closeMin - 60)
-    .filter((m) => d !== today || m > nowMin || (booking && booking.date === d && booking.startMin === m));
+  const startsOf = (d) => { const ds = daySettings(s, d); return slots(ds, 15).filter((m) => m <= dayWindow(ds).closeMin - 60)
+    .filter((m) => d !== today || m > nowMin || (booking && booking.date === d && booking.startMin === m)); };
   const days = Array.from({ length: 7 }, (_, i) => addDays(today, i));
   const f0 = {
     name: cust.name || '', phone: cust.phone || '', tiktok: cust.tiktok || '',
@@ -107,7 +107,10 @@ export async function openBooking(ctx, opts = {}) {
       const inp = input();
       const r = checkBooking(inp, vctx(inp));
       $('#f-err', el).textContent = r.error || '';
-      $('#f-warn', el).textContent = r.warn || '';
+      // Ngày quán nghỉ (đợt 3): báo ngay khi chọn ngày, đứng trước cảnh báo cũ; vẫn ghi phiếu được
+      const dsel = daySettings(s, f.date.value);
+      const off = dsel.closed ? `Ngày này quán nghỉ${dsel.note ? ` (${dsel.note})` : ''}, vẫn ghi phiếu được` : '';
+      $('#f-warn', el).textContent = [off, r.warn].filter(Boolean).join('. ');
       $('[data-act="save"]', el).disabled = !!r.error;
       return r;
     }

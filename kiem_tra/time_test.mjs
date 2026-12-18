@@ -25,4 +25,6 @@ await t('daySettings ngày thường: giờ chung, không nghỉ', () => eq(pick
 await t('daySettings ngày nghỉ: giữ giờ chung, closed + ghi chú', () => eq(pick(tm.daySettings?.(SD, '2026-12-24')), ['08:00', '23:00', true, 'Nghỉ Noel', 180]));
 await t('daySettings ngày giờ riêng', () => eq([pick(tm.daySettings?.(SD, '2026-12-25')), tm.daySettings && dayWindow(tm.daySettings(SD, '2026-12-25'))], [['14:00', '20:00', false, 'Sửa điện', 180], { openMin: 840, closeMin: 1200 }]));
 await t('daySettings thiếu specialDays', () => eq(pick(tm.daySettings?.({ open: '08:00', close: '23:00' }, '2026-12-25')), ['08:00', '23:00', false, '', undefined]));
+await t('dayNote: ngày thường null, ngày nghỉ, ngày giờ riêng', () => eq([tm.dayNote?.(SD, '2026-12-23'), tm.dayNote?.(SD, '2026-12-24'), tm.dayNote?.(SD, '2026-12-25'), tm.dayNote?.({ open: '08:00', close: '23:00' }, '2026-12-25')],
+  [null, { closed: true, title: 'Quán nghỉ ngày này', note: 'Nghỉ Noel' }, { closed: false, title: 'Giờ riêng ngày này: 14:00 – 20:00', note: 'Sửa điện' }, null]));
 done();

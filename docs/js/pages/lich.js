@@ -1,6 +1,6 @@
 // Lịch đặt trước: chọn ngày + giờ → box trống → đặt; lịch cả ngày; tìm phiếu theo SĐT / tên.
 import { html, raw, str, $, on } from '../ui.js';
-import { fmtMin, fmtDay, fromMs, addDays, slots, atMs, dayWindow } from '../time.js';
+import { fmtMin, fmtDay, fromMs, addDays, slots, atMs, dayWindow, daySettings, dayNote } from '../time.js';
 import { freeBoxes, suggestBoxCount, STATUS_LABEL } from '../rules.js';
 import { fmtPhone } from '../board.js';
 import { openBooking } from './phieu.js';
@@ -11,10 +11,11 @@ export default async function render(root, ctx) {
   const now = ctx.now();
   const today = fromMs(now).date;
   let s = await store.getSettings();
-  const futureSlots = (d) => slots(s).filter((m) => atMs(d, m) >= now);
+  const daySlots = (d) => slots(daySettings(s, d));   // mốc giờ theo giờ của ngày đó (đợt 3)
+  const futureSlots = (d) => daySlots(d).filter((m) => atMs(d, m) >= now);
   let date = params.get('d') || today;
   if (!futureSlots(date).length && date === today) date = addDays(today, 1);
-  let startMin = futureSlots(date)[0] ?? slots(s)[0];
+  let startMin = futureSlots(date)[0] ?? daySlots(date)[0];
   let durMin = s.holdMin, people = 1;
   const picked = new Set(params.get('box') ? [params.get('box')] : []);
   let snap = null;
@@ -49,8 +50,8 @@ export default async function render(root, ctx) {
 
   function drawDays() {
     $('#days', root).innerHTML = str(html`${days.map((d) => html`<button type="button" class="day-chip ${d === date ? 'on' : ''}" data-d="${d}">${d === today ? 'Hôm nay' : fmtDay(d)}</button>`)}`);
-    const opts = date === today ? futureSlots(date) : slots(s);
-    if (!opts.includes(startMin)) startMin = opts[0] ?? slots(s)[0];
+    const opts = date === today ? futureSlots(date) : daySlots(date);
+    if (!opts.includes(startMin)) startMin = opts[0] ?? daySlots(date)[0];
     $('#f-start', root).innerHTML = str(html`${opts.map((m) => html`<option value="${m}" ${m === startMin ? 'selected' : ''}>${fmtMin(m)}</option>`)}`);
   }
 
@@ -59,9 +60,9 @@ export default async function render(root, ctx) {
     const freeIds = new Set(free.map((b) => b.id));
     [...picked].forEach((id) => { if (!freeIds.has(id)) picked.delete(id); });
     const need = suggestBoxCount(people, s.perBox);
-    const { closeMin } = dayWindow(s);
+    const ds = daySettings(s, date), { closeMin } = dayWindow(ds);
     const over = startMin + durMin > closeMin;
-    $('#hint', root).textContent = over ? `Quá giờ đóng cửa (${s.close}) — giảm thời gian giữ box.`
+    $('#hint', root).textContent = over ? `Quá giờ đóng cửa (${ds.close}) — giảm thời gian giữ box.`
       : `${free.length} box trống ${fmtMin(startMin)}–${fmtMin(startMin + durMin)} · Gợi ý ${need} box cho ${people} người`;
     $('#picks', root).innerHTML = over ? '' : str(html`${free.map((b) => html`<button type="button" class="pick ${picked.has(b.id) ? 'on' : ''}" data-box="${b.id}">${b.name}</button>`)}`);
     const n = picked.size;
@@ -82,8 +83,8 @@ export default async function render(root, ctx) {
     const boxes = snap.boxes.filter((b) => b.active !== false);
     const vs = snap.visits.filter((v) => v.date === date && ['dat', 'ngoi', 've'].includes(v.status))
       .map((v) => ({ v, sp: span(v) })).sort((a, b) => a.sp[0] - b.sp[0]);
-    const { openMin, closeMin } = dayWindow(s);
-    const rows = slots(s);
+    const ds = daySettings(s, date), { openMin, closeMin } = dayWindow(ds);
+    const rows = slots(ds);
     const rowOf = (m) => Math.max(0, Math.min(rows.length, Math.round((m - openMin) / 30)));
     const block = (x, extra = '') => html`<button type="button" class="vis st-${x.v.status}" ${x.v.status === 've' ? html`data-visit="${x.v.id}"` : x.v.bookingId ? html`data-booking="${x.v.bookingId}"` : ''} ${raw(extra)}>
       <b>${who(x.v)}</b> <span>${fmtMin(x.sp[0])}–${fmtMin(x.sp[1])}</span>${x.v.status !== 'dat' ? html` · ${STATUS_LABEL[x.v.status]}` : ''}</button>`;
@@ -93,7 +94,9 @@ export default async function render(root, ctx) {
       ${vs.filter((x) => boxes.some((b) => b.id === x.v.boxId) && x.sp[0] < closeMin).map((x) => block(x, `style="grid-column:${boxes.findIndex((b) => b.id === x.v.boxId) + 2};grid-row:${rowOf(x.sp[0]) + 2} / ${Math.max(rowOf(x.sp[0]) + 1, rowOf(x.sp[1])) + 2}"`))}
     </div></div>`;
     const list = html`<div class="list-view">${vs.length ? vs.map((x) => html`<div class="li"><span class="li-box">${boxName(x.v.boxId)}</span>${block(x)}</div>`) : html`<p class="muted">Chưa có lượt nào.</p>`}</div>`;
-    $('#sched', root).innerHTML = str(html`${grid}${list}`);
+    const dn = dayNote(s, date);
+    const noteEl = dn ? html`<div class="day-note ${dn.closed ? 'nghi' : ''}" id="day-note"><b>${dn.title}</b>${dn.note ? html`<span>${dn.note}</span>` : ''}</div>` : '';
+    $('#sched', root).innerHTML = str(html`${noteEl}${grid}${list}`);
   }
 
   async function load() { snap = await store.snapshot(date); s = snap.settings; drawDays(); drawPicks(); drawSched(); }

@@ -31,6 +31,13 @@ export function daySettings(s, date) {
   return { ...s, open: x.open, close: x.close, closed: false, note: x.note || '' };
 }
 
+// Dòng báo ngày riêng cho Bảng box / Lịch: null nếu ngày thường
+export function dayNote(s, date) {
+  const x = ((s && s.specialDays) || []).find((d) => d.date === date);
+  if (!x) return null;
+  return x.closed ? { closed: true, title: 'Quán nghỉ ngày này', note: x.note || '' } : { closed: false, title: `Giờ riêng ngày này: ${x.open} – ${x.close}`, note: x.note || '' };
+}
+
 export function slots(settings, step = 30) {
   const { openMin, closeMin } = dayWindow(settings);
   const out = [];
