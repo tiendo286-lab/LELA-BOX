@@ -45,15 +45,23 @@ export default async function (h) {
   h.check(r4 && !r4.classList.contains('soon') && !r4.classList.contains('late'), 'Box 4 (16:30) không in đậm, không trễ');
   h.check(m4.includes('Box 4') && m4.includes('3 người') && m4.includes('nhân viên ghi'), 'Box 4: Box 4 · 3 người · nhân viên ghi (' + m4 + ')');
   h.check(r4?.textContent.includes('Khách mẫu 2') && r4.textContent.includes('16:30'), 'Box 4: tên khách và giờ hẹn');
-  h.noOverflow('(danh sách)');
+  h.noOverflow('(danh sách)'); h.strange();
 
   // Máy nhớ lựa chọn
   await h.go('#/khach'); await h.go('#/bang');
   await h.waitFor('.up-row');
   h.check(viewBtn('list')?.classList.contains('on') && h.$('#bb-list')?.hidden === false, 'mở lại trang: vẫn ở Danh sách');
 
-  // Khách vào ở một box của phiếu 2 box: box kia vẫn còn
-  await h.click(row('b5')?.querySelector('[data-up-in]'));
+  // Khách vào ở một box của phiếu 2 box: box kia vẫn còn.
+  // Máy chủ trả lời chậm (giả 400ms) mà nhân viên bấm đúp: chỉ gửi 1 lần, không hiện báo lỗi đỏ
+  const realIn = store.checkIn, pend = []; let inCalls = 0;
+  store.checkIn = (...a) => { inCalls++; const p = h.sleep(400).then(() => realIn.apply(store, a)); pend.push(p); return p; };
+  const inBtn = row('b5')?.querySelector('[data-up-in]');
+  inBtn?.click(); inBtn?.click();
+  await h.sleep(50); await Promise.allSettled(pend); await h.settle();
+  store.checkIn = realIn;
+  h.check(inCalls === 1, 'bấm đúp Khách vào khi máy chủ chậm: chỉ gửi 1 lần (gửi ' + inCalls + ' lần)');
+  h.check(!h.$('#toasts .toast.err'), 'bấm đúp Khách vào: không hiện báo lỗi đỏ' + (h.$('#toasts .toast.err') ? ' (' + h.$('#toasts .toast.err').textContent + ')' : ''));
   h.check(!row('b5') && !!row('b4'), 'Khách vào Box 5: dòng Box 5 mất, dòng Box 4 còn');
   h.check(await statusOf(vid('b5')) === 'ngoi', 'Box 5 đã ghi khách vào');
 

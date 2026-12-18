@@ -356,7 +356,8 @@ export default async function render(root, ctx) {
   on(root, 'click', '[data-full]', (e, b) => { full = b.dataset.full === '1'; drawGrid(); });
   on(root, 'click', '[data-view]', (e, b) => { const v = b.dataset.view === 'list' ? 'list' : 'grid'; if (v === view) return; view = v; saveView(v); drawView(); });
   on(root, 'click', '.up-row', (e, r) => { if (!e.target.closest('a, button')) openVisit(r.dataset.visit); });
-  on(root, 'click', '[data-up-in]', async (e, b) => { const v = findVisit(b.dataset.upIn); if (v) await act(() => store.checkIn(v.id), `${boxOf(v.boxId).name}: khách đã vào`); });
+  // Khoá nút ngay khi bấm (máy chủ chậm thì bấm đúp không gửi 2 lần); vẽ lại sau đó tạo nút mới
+  on(root, 'click', '[data-up-in]', async (e, b) => { const v = findVisit(b.dataset.upIn); if (!v) return; b.disabled = true; await act(() => store.checkIn(v.id), `${boxOf(v.boxId).name}: khách đã vào`); });
   on(root, 'click', '[data-up-noshow]', (e, b) => { const v = findVisit(b.dataset.upNoshow); if (v) askNoShow(v); });
   on(root, 'click', '.lane', laneClick);
 
