@@ -34,6 +34,8 @@ export default async function (h) {
   // Dòng trễ, dòng sắp đến (in đậm), dòng thường
   h.check(row('b10')?.classList.contains('late') && row('b10').textContent.includes('trễ 7 phút'), 'Box 10 quá giờ hẹn: ghi trễ 7 phút');
   h.check(!row('b10')?.classList.contains('soon'), 'Box 10 trễ thì không tính là sắp đến');
+  const lateTag = row('b10')?.querySelector('.up-time small');
+  h.check(lateTag && lateTag.offsetHeight > 0 && lateTag.offsetHeight < 26, 'chữ "trễ 7 phút" nằm trên một dòng (cao ' + lateTag?.offsetHeight + 'px)');
   const r9 = row('b9');
   h.check(r9?.classList.contains('soon'), 'Box 9 trong 1 giờ tới: in đậm');
   h.check(r9?.textContent.includes('đặt qua link'), 'Box 9 ghi đặt qua link');
