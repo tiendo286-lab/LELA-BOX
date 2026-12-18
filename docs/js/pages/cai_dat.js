@@ -1,5 +1,7 @@
-// Cài đặt (chỉ Chủ): khách tự đặt qua link, giờ mở cửa + quy định, danh sách box (tầng / cửa sổ), nhân viên
-import { html, str, $, on, toast, showError } from '../ui.js';
+// Cài đặt (chỉ Chủ): khách tự đặt qua link, giờ mở cửa + quy định, ngày nghỉ / giờ riêng, danh sách box (tầng / cửa sổ), nhân viên
+import { html, str, $, on, toast, showError, openSheet } from '../ui.js';
+import { fmtDay, fmtMin, fromMs } from '../time.js';
+import { fmtPhone } from '../board.js';
 import { mountSales, pinSection, bindPin } from './cai_dat_ban.js';
 import { FEATURES } from '../features.js';
 
@@ -50,6 +52,11 @@ export default async function render(root, ctx) {
         <button class="primary" type="submit">Lưu giờ và quy định</button>
       </form>
     </section>
+    <section class="card" id="sec-nghi"><h2>Ngày nghỉ, giờ riêng</h2>
+      <div id="nghi-list"></div>
+      <p class="muted small">Khách tự đặt không chọn được ngày nghỉ; ngày giờ riêng chỉ chọn được giờ trong khoảng mở. Nhân viên vẫn ghi phiếu được. Lượt đã đặt không bị huỷ hay đổi.</p>
+      <button type="button" data-act="nghi-add">+ Thêm ngày</button>
+    </section>
 
     <section class="card"><h2>Box</h2>
       <div id="boxes">${boxes.map((b, i) => html`
@@ -79,6 +86,70 @@ export default async function render(root, ctx) {
     </section>
     <div id="sales"></div>`);
   if (FEATURES.ban) await mountSales($('#sales', root), ctx);
+
+  // ===== Ngày nghỉ, giờ riêng (đợt 3): chỉ hiện ngày từ hôm nay; ngày đã qua vẫn giữ trong kho cho báo cáo =====
+  let special = s.specialDays || [];
+  const todayIso = () => fromMs(ctx.now()).date;
+  const keep = (days) => { const t = todayIso(); special = [...special.filter((d) => d.date < t), ...(days || [])]; };
+  function drawNghi() {
+    const t = todayIso(), list = special.filter((d) => d.date >= t);
+    $('#nghi-list', root).innerHTML = str(list.length ? html`${list.map((d) => html`
+      <div class="nghi-row" data-date="${d.date}">
+        <div class="nghi-info"><b>${fmtDay(d.date)}</b><span class="${d.closed ? 'nghi-off' : 'nghi-gio'}">${d.closed ? 'Nghỉ cả ngày' : `Mở ${d.open} – ${d.close}`}</span>${d.note ? html`<span class="muted small nghi-note">${d.note}</span>` : ''}</div>
+        <span class="nghi-acts"><button type="button" data-act="nghi-edit">Sửa</button><button type="button" data-act="nghi-del">Xoá</button></span>
+      </div>`)}` : html`<p class="muted small">Chưa có ngày nào: mọi ngày theo giờ mở cửa ở trên.</p>`);
+  }
+  // Lượt đặt nằm ngoài giờ mới: chỉ liệt kê để gọi khách (web không tự huỷ / đổi)
+  function showAffected(date, list) {
+    const { el } = openSheet(`Ngày này đang có ${list.length} lượt đặt`, html`
+      <p><b>${fmtDay(date)}</b></p>
+      <ul class="nghi-anh-list">${list.map((a) => html`<li><b>${fmtMin(a.startMin)}</b> · ${a.box || ''} · ${a.name || 'Khách'}${a.phone ? html` · <a href="tel:${a.phone}">${fmtPhone(a.phone)}</a>` : ''}</li>`)}</ul>
+      <p class="muted">Web không tự huỷ hay đổi lượt nào, gọi báo khách giúp quán.</p>`);
+    el.id = 'nghi-anh';
+  }
+  function sheetNghi(d) {
+    const edit = !!d, cur = d || { date: '', closed: true, open: null, close: null, note: '' };
+    const { el, close } = openSheet(edit ? `Sửa ${fmtDay(cur.date)}` : 'Thêm ngày nghỉ / giờ riêng', html`
+      <form id="f-nghi" novalidate>
+        <label>Ngày<input name="date" type="date" min="${todayIso()}" value="${cur.date}" ${edit ? 'disabled' : ''}></label>
+        <label class="nghi-opt"><input type="radio" name="kind" value="nghi" ${cur.closed ? 'checked' : ''}><span>Nghỉ cả ngày</span></label>
+        <div class="nghi-opt nghi-time"><label class="nghi-opt"><input type="radio" name="kind" value="gio" ${cur.closed ? '' : 'checked'}><span>Mở từ</span></label>
+          <input name="open" type="time" step="1800" value="${cur.open || s.open}" aria-label="Giờ mở cửa"><span>đến</span><input name="close" type="time" step="1800" value="${cur.close || s.close}" aria-label="Giờ đóng cửa"></div>
+        <label>Ghi chú cho khách (không bắt buộc)<input name="note" maxlength="100" value="${cur.note || ''}" placeholder="Ví dụ: Nghỉ Tết"></label>
+        <p class="err" id="nghi-err"></p>
+        <button class="primary" type="submit">Lưu</button>
+      </form>`);
+    const f = $('#f-nghi', el), fe = (n) => f.elements.namedItem(n);
+    const dim = () => $('.nghi-time', f).classList.toggle('off', fe('kind').value !== 'gio');
+    dim();
+    f.addEventListener('change', dim);
+    // Bấm vào ô giờ là chọn luôn "Mở từ … đến …"
+    f.addEventListener('focusin', (e) => { if (e.target.type === 'time') { f.querySelector('input[value="gio"]').checked = true; dim(); } });
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const closed = fe('kind').value !== 'gio', btn = f.querySelector('[type=submit]');
+      const p = { date: fe('date').value, closed, open: closed ? null : fe('open').value, close: closed ? null : fe('close').value, note: fe('note').value };
+      btn.disabled = true; $('#nghi-err', f).textContent = '';
+      try {
+        const r = await store.saveSpecialDay(p);
+        close(); keep(r.days); drawNghi(); toast(`Đã lưu ${fmtDay(p.date)}`);
+        if (r.affected && r.affected.length) showAffected(p.date, r.affected);
+      } catch (err) { $('#nghi-err', f).textContent = (err && err.message) || 'Có lỗi, thử lại'; btn.disabled = false; }
+    });
+  }
+  drawNghi();
+  on(root, 'click', '[data-act="nghi-add"]', () => sheetNghi(null));
+  on(root, 'click', '[data-act="nghi-edit"]', (e, b) => sheetNghi(special.find((d) => d.date === b.closest('.nghi-row').dataset.date)));
+  on(root, 'click', '[data-act="nghi-del"]', async (e, b) => {
+    const date = b.closest('.nghi-row').dataset.date;
+    if (!confirm(`Bỏ ngày riêng ${fmtDay(date)}? Ngày này sẽ theo giờ mở cửa chung.`)) return;
+    b.disabled = true;
+    try {
+      const r = await store.deleteSpecialDay(date);
+      keep(r.days); drawNghi(); toast(`Đã xoá ${fmtDay(date)}`);
+      if (r.affected && r.affected.length) showAffected(date, r.affected);
+    } catch (err) { b.disabled = false; showError(err); }
+  });
 
   $('#f-set', root).addEventListener('submit', async (e) => {
     e.preventDefault();

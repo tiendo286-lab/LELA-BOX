@@ -60,3 +60,6 @@ flow_goi_xn chu
 flow_khach_ds nv
 flow_khach_ds nv phone
 flow_khach_ds chu
+flow_ngay_nghi chu
+flow_ngay_nghi chu phone
+flow_ngay_nghi ql
