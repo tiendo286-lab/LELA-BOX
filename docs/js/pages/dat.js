@@ -5,7 +5,7 @@
 import config from '../config.js';
 import * as clock from '../clock.js';
 import { onlineSlots } from '../rules.js';
-import { addDays, atMs, fmtMin } from '../time.js';
+import { addDays, atMs, fmtMin, daySettings, dayWindow } from '../time.js';
 import { html, str, $, on, raw } from '../ui.js';
 
 // Lưu ý ở màn Đặt box thành công / Đã đổi lượt (anh Tiến 18/12; câu "Giữ box 3 giờ… tự nhả" ở cuối trang đầu bỏ, chuyển ý vào đây)
@@ -53,18 +53,23 @@ export async function mount(outer, store) {
   };
   let timer = null, alive = true, tsId = null;
   const now = () => clock.now() + S.offset;
-  const ctxOf = () => ({ settings: { open: S.info.open, close: S.info.close }, now: now() });
+  // 7 ngày từ máy chủ (đợt 3): ngày nghỉ / giờ riêng; máy chủ cũ chưa có days thì mọi ngày theo giờ chung
+  const ctxOf = () => ({ settings: { open: S.info.open, close: S.info.close, specialDays: S.info.days || [] }, now: now() });
   const slotsOf = (date) => onlineSlots(date, ctxOf());
   const hotline = () => S.info?.shopPhone || HOTLINE;
+  const dayInfo = (d) => (S.info.days || []).find((x) => x.date === d) || null;
+  const isClosed = (d) => !!(dayInfo(d) && dayInfo(d).closed);
   const days = () => {
     const out = [];
     for (let i = 0; i < 7; i++) {
-      const d = addDays(S.info.today, i);
-      if (i === 0 && !slotsOf(d).length) continue;
-      out.push({ d, label: i === 0 ? 'Hôm nay' : i === 1 ? 'Ngày mai' : DOW[dowOf(d)] });
+      const d = addDays(S.info.today, i), closed = isClosed(d);
+      if (i === 0 && !closed && !slotsOf(d).length) continue;   // hôm nay hết giờ đặt: bỏ thẻ; hôm nay nghỉ: vẫn hiện thẻ Nghỉ
+      out.push({ d, closed, note: (dayInfo(d) || {}).note || '', label: i === 0 ? 'Hôm nay' : i === 1 ? 'Ngày mai' : DOW[dowOf(d)] });
     }
     return out;
   };
+  // Ngày tự chọn: bỏ qua ngày nghỉ / ngày hết mốc giờ
+  const openDays = () => days().filter((x) => !x.closed && slotsOf(x.d).length);
   const rel = (iso) => (iso === S.info.today ? 'Hôm nay' : iso === addDays(S.info.today, 1) ? 'Ngày mai' : '');
   const dateLong = (iso) => `${rel(iso) || DOW_FULL[dowOf(iso)]}, ${dayNum(iso)}`;
   const dateShort = (iso) => `${rel(iso) || DOW[dowOf(iso)]} ${dayNum(iso)}`;
@@ -156,18 +161,25 @@ export async function mount(outer, store) {
   function pickHtml() {
     const sl = slotsOf(S.date), [, pa, pb] = PERIODS[S.period];
     const times = sl.filter((m) => m >= pa && m < pb);
+    const ds = days(), di = dayInfo(S.date);
+    // Ngày đang chọn mở giờ riêng (khác giờ chung hoặc có ghi chú)
+    const gio = di && !di.closed && (di.open !== S.info.open || di.close !== S.info.close || di.note) ? di : null;
+    const w = dayWindow(daySettings(ctxOf().settings, S.date));
+    const notOpen = pb <= w.openMin || pa > w.closeMin - 60;   // buổi nằm ngoài giờ mở của ngày (không phải đã qua)
     const floors = [1, 2].map((f) => ({ f, kinds: S.avail.filter((k) => k.floor === f) })).filter((x) => x.kinds.length);
     const nw = S.view === 'doi' ? ' mới' : '';
     return html`
       <div class="dat-card">
         <section><div class="dat-lab">Ngày${nw}</div>
-          <div class="dat-row">${days().map((x) => html`<button type="button" class="dat-day ${x.d === S.date ? 'on' : ''}" data-day="${x.d}"><span>${x.label}</span><b>${dayNum(x.d)}</b></button>`)}</div>
+          <div class="dat-row">${ds.map((x) => html`<button type="button" class="dat-day ${x.d === S.date ? 'on' : ''} ${x.closed ? 'nghi' : ''}" data-day="${x.d}" ${raw(x.closed ? 'disabled' : '')}><span>${x.label}</span><b>${dayNum(x.d)}</b>${x.closed ? html`<small>Nghỉ</small>` : ''}</button>`)}</div>
+          ${ds.filter((x) => x.closed && x.note).map((x) => html`<div class="dat-nghi">Nghỉ ${dayNum(x.d)}: ${x.note}</div>`)}
+          ${gio ? html`<div class="dat-gio-rieng">Ngày này mở <b>${hm(gio.open)} – ${hm(gio.close)}</b>${gio.note ? html` · ${gio.note}` : ''}</div>` : ''}
         </section>
         <section><div class="dat-lab-row"><div class="dat-lab">Giờ đến${nw}</div>
           <div class="dat-seg">${PERIODS.map(([lab], i) => html`<button type="button" class="${i === S.period ? 'on' : ''}" data-period="${i}">${lab}</button>`)}</div></div>
           ${times.length
             ? html`<div class="dat-row dat-times">${times.map((m) => html`<button type="button" class="dat-time ${m === S.slot ? 'on' : ''}" data-slot="${m}">${fmtMin(m)}</button>`)}</div>`
-            : html`<div class="dat-empty">Buổi này đã qua giờ đặt, chọn buổi khác.</div>`}
+            : html`<div class="dat-empty">${!sl.length && isClosed(S.date) ? 'Quán nghỉ ngày này, chọn ngày khác.' : notOpen ? 'Buổi này quán không mở, chọn buổi khác.' : 'Buổi này đã qua giờ đặt, chọn buổi khác.'}</div>`}
         </section>
       </div>
       <div class="dat-card">
@@ -379,16 +391,27 @@ export async function mount(outer, store) {
   async function startPick(view) {
     const b = view === 'doi' ? S.booking : null;
     Object.assign(S, { view, slot: null, kind: '', avail: [], msg: '', ask: false, busy: false });
-    const ds = days();
-    S.date = b && ds.some((x) => x.d === b.date) ? b.date : ds[0].d;
+    const ds = openDays(), all = days();
+    S.date = b && ds.some((x) => x.d === b.date) ? b.date : (ds[0] || all[0]).d;
     S.period = firstPeriod(S.date);
     if (b && b.date === S.date && slotsOf(S.date).includes(b.startMin)) { S.slot = b.startMin; S.period = periodOf(b.startMin); S.kind = kindKey(b); }
     await loadAvail(); paint(); window.scrollTo(0, 0);
   }
   async function pickDate(d) {
+    if (isClosed(d)) return;
     Object.assign(S, { date: d, slot: null, kind: '', msg: '', period: firstPeriod(d) });
     await loadAvail(); paint();
   }
+
+  // Quán vừa đặt ngày nghỉ trong lúc trang đang mở: lấy lại 7 ngày, bỏ chọn ngày đã nghỉ (giữ câu báo)
+  async function reloadDays() {
+    try { const i = await store.pubInfo(); if (i && i.days) S.info.days = i.days; } catch { return; }
+    if (!isClosed(S.date)) return;
+    const od = openDays();
+    if (od.length) Object.assign(S, { date: od[0].d, slot: null, kind: '', period: firstPeriod(od[0].d) });
+    await loadAvail().catch(() => {});
+  }
+  const closedMsg = (m) => /Quán nghỉ ngày này/.test(m || '');
 
   async function submit() {
     if (missing() || S.busy) return;
@@ -407,6 +430,7 @@ export async function mount(outer, store) {
       if (expired(e)) return backToStart('Phiên đã hết hạn, bấm Tiếp tục lại giúp Lela nhé');
       if (/đã có lượt đặt|Không tìm thấy lượt đặt/.test((e && e.message) || '')) return refresh();
       S.msg = (e && e.message) || 'Chưa lưu được, thử lại';
+      if (closedMsg(S.msg)) { await reloadDays(); return paint(); }
       if (e && e.code === 'TRUNG') { await loadAvail().catch(() => {}); paint(); } else renderBar();
     }
   }
@@ -432,7 +456,7 @@ export async function mount(outer, store) {
     }
     if (!BAR[S.view] || S.busy) return;
     const sl = slotsOf(S.date);
-    if (!sl.length) return pickDate(days()[0].d);
+    if (!sl.length) { const od = openDays(); return od.length && od[0].d !== S.date ? pickDate(od[0].d) : undefined; }
     if (S.slot != null && !sl.includes(S.slot)) { Object.assign(S, { slot: null, kind: '', msg: 'Giờ đã chọn vừa qua, chọn giờ khác' }); await loadAvail(); return paint(); }
     if (S.slot != null) {
       const before = S.kind; await loadAvail();
@@ -440,8 +464,14 @@ export async function mount(outer, store) {
     }
   }
 
-  // Lỗi mạng khi đổi ngày / giờ: báo ở thanh dưới, không im lặng
-  const safe = (fn) => async (...a) => { try { await fn(...a); } catch (e) { S.msg = 'Mạng chậm, thử lại giúp Lela nhé'; paint(); } };
+  // Lỗi mạng khi đổi ngày / giờ: báo ở thanh dưới, không im lặng; lỗi của quán (vd Quán nghỉ ngày này) báo đúng chữ
+  const safe = (fn) => async (...a) => {
+    try { await fn(...a); } catch (e) {
+      S.msg = e && e.code === 'LOI' && e.message ? e.message : 'Mạng chậm, thử lại giúp Lela nhé';
+      if (closedMsg(S.msg)) await reloadDays();
+      paint();
+    }
+  };
   on(root, 'submit', '#dat-sdt-form', (e) => { e.preventDefault(); lookup(); });
   on(root, 'click', '[data-day]', safe((e, b) => pickDate(b.dataset.day)));
   on(root, 'click', '[data-period]', (e, b) => { S.period = Number(b.dataset.period); paint(); });
