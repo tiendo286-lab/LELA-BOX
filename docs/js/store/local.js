@@ -1,6 +1,6 @@
 // Bản cắm dữ liệu CHẠY THỬ: lưu trong trình duyệt (localStorage). Cùng giao diện với store/supabase.js.
 import * as clock from '../clock.js';
-import { atMs, fromMs, addDays, fmtDur, fmtMin } from '../time.js';
+import { atMs, fromMs, addDays, fmtDur, fmtMin, daySettings, dayWindow } from '../time.js';
 import { checkBooking, checkCheckIn, clashes, holdRange, extraHours, normPhone, STATUS_LABEL, holdMinutes, onlineSlots, availByKind, pickBox, autoActions, maskName } from '../rules.js';
 import { addSales, ensureSales, addSalesSample, orderStatsOf, SALES_DEFAULTS } from './local_ban.js';
 import { CALLED } from '../board.js';
@@ -44,6 +44,7 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
   if (!st) { st = baseState(); if (seed) addSample(st); }
   ensureSales(st);
   st.settings = { ...DEFAULT_SETTINGS, ...st.settings };
+  if (!Array.isArray(st.settings.specialDays)) st.settings.specialDays = [];   // ngày nghỉ / giờ riêng (đợt 3, máy chủ: bảng special_days)
   st.boxes.forEach((b, i) => { if (b.floor == null) b.floor = i < 6 ? 1 : 2; if (b.window == null) b.window = false; });
   if (salesSeed) addSalesSample(st);
   const save = () => { if (volatile) return; try { storage.setItem(KEY, JSON.stringify(st)); } catch { volatile = true; api.volatile = true; } };
@@ -57,6 +58,19 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
   const log = (v, action, detail = '') => { (v.log ||= []).push({ at: clock.now(), by: needMe().name, action, detail }); };
   const live = () => st.visits.filter((v) => v.status === 'dat' || v.status === 'ngoi');
   const ctx = (extra = {}) => ({ settings: st.settings, boxes: st.boxes, customers: st.customers, visits: live(), now: clock.now(), ignoreVisitIds: [], ...extra });
+  // ===== Ngày nghỉ / giờ riêng (đợt 3, giống app_special_day_* + app__special_affected ở máy chủ) =====
+  const closedGuard = (date) => { if (daySettings(st.settings, date).closed) err('LOI', 'Quán nghỉ ngày này'); };
+  const todayVn = () => fromMs(clock.now()).date;
+  const dayArg = (d) => { const x = String(d || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(x)) err('LOI', 'Chọn ngày'); if (x < todayVn()) err('LOI', 'Ngày đã qua'); return x; };
+  // Lượt còn Đã đặt của ngày nằm ngoài giờ của ngày đó: ngày nghỉ mọi lượt; giờ riêng lượt bắt đầu trước giờ mở / giữ box quá giờ đóng
+  const affectedOf = (date) => {
+    const ds = daySettings(st.settings, date), w = dayWindow(ds);
+    const bx = (v) => st.boxes.find((b) => b.id === v.boxId), cu = (v) => st.customers.find((c) => c.id === v.customerId);
+    return st.visits.filter((v) => v.date === date && v.status === 'dat' && (ds.closed || v.startMin < w.openMin || v.startMin + (v.durMin || 0) > w.closeMin))
+      .sort((a, b) => a.startMin - b.startMin || ((bx(a) || {}).sort || 0) - ((bx(b) || {}).sort || 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .map((v) => ({ id: v.id, startMin: v.startMin, durMin: v.durMin, box: bx(v) ? bx(v).name : null, name: cu(v) ? cu(v).name : null, phone: cu(v) ? cu(v).phone : null }));
+  };
+  const daysFrom = () => st.settings.specialDays.filter((d) => d.date >= todayVn());
 
   function upsertCustomer({ name, phone, tiktok }) {
     const p = normPhone(phone);
@@ -160,9 +174,10 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
     // ===== Khách tự đặt (không cần đăng nhập) =====
     async pubInfo() {
       const s = st.settings, n = fromMs(clock.now());
-      return { onlineOn: s.onlineOn !== false, open: s.open, close: s.close, shopPhone: s.shopPhone || '', tiktokUrl: s.tiktokUrl || '', today: n.date, nowMin: n.min };
+      const days = Array.from({ length: 7 }, (_, i) => { const date = addDays(n.date, i), ds = daySettings(s, date); return { date, closed: ds.closed, open: ds.open, close: ds.close, note: ds.note }; });
+      return { onlineOn: s.onlineOn !== false, open: s.open, close: s.close, shopPhone: s.shopPhone || '', tiktokUrl: s.tiktokUrl || '', today: n.date, nowMin: n.min, days };
     },
-    async pubAvail(date, startMin) { runTick(); return availByKind(date, Number(startMin), ctx()); },
+    async pubAvail(date, startMin) { closedGuard(String(date)); runTick(); return availByKind(date, Number(startMin), ctx()); },
     async pubBook(p) {
       const s = st.settings, now = clock.now();
       if (s.onlineOn === false) err('LOI', 'Hiện quán nhận đặt qua tin nhắn');
@@ -174,6 +189,7 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       if (ghiKh.length > 200) err('LOI', 'Ghi chú dài quá (tối đa 200 chữ)');
       if (phone.length < 10 || phone.length > 11) err('LOI', 'Số điện thoại chưa đúng');
       const date = String(p.date), startMin = Number(p.startMin), start = atMs(date, startMin);
+      closedGuard(date);
       if (start < now) err('LOI', 'Giờ này đã qua');
       if (start < now + 30 * MIN) err('LOI', 'Phải đặt trước ít nhất 30 phút');
       if (date > addDays(fromMs(now).date, 6)) err('LOI', 'Chỉ đặt trước tối đa 7 ngày');
@@ -182,7 +198,7 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       const dup = live().some((v) => v.status === 'dat' && v.customerId && normPhone((st.customers.find((c) => c.id === v.customerId) || {}).phone) === phone);
       if (dup) err('LOI', 'Số này đã có lượt đặt, nhắn quán để đổi');
       const want = { floor: Number(p.floor) === 2 ? 2 : 1, window: !!p.window };
-      const durMin = holdMinutes(startMin, s);
+      const durMin = holdMinutes(startMin, daySettings(s, date));
       const boxId = pickBox(date, startMin, durMin, want, ctx());
       if (!boxId) err('TRUNG', 'Vừa hết box loại này, chọn loại hoặc giờ khác');
       // SĐT đã có: giữ tên khách cũ (người lạ không đổi được tên), tên gõ vào ghi ở phiếu để nhân viên so
@@ -213,6 +229,7 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       runTick();
       const v = pubMine(phone, p.bookingId, 'đổi');
       const date = String(p.date), startMin = Number(p.startMin), start = atMs(date, startMin);
+      closedGuard(date);
       if (start < now) err('LOI', 'Giờ này đã qua');
       if (start < now + 30 * MIN) err('LOI', 'Phải đặt trước ít nhất 30 phút');
       if (date > addDays(fromMs(now).date, 6)) err('LOI', 'Chỉ đặt trước tối đa 7 ngày');
@@ -220,7 +237,7 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       const b = st.boxes.find((x) => x.id === v.boxId) || {};
       const want = { floor: Number(p.floor) === 2 ? 2 : 1, window: !!p.window };
       if (date === v.date && startMin === v.startMin && want.floor === (b.floor || 1) && want.window === !!b.window) err('LOI', 'Chưa đổi gì so với lượt đang giữ');
-      const durMin = holdMinutes(startMin, s);
+      const durMin = holdMinutes(startMin, daySettings(s, date));
       const boxId = pickBox(date, startMin, durMin, want, ctx({ ignoreVisitIds: [v.id] }));
       if (!boxId) err('TRUNG', 'Vừa hết box loại này, chọn loại hoặc giờ khác');
       const old = { date: v.date, startMin: v.startMin, holdTo: fmtMin(v.startMin + v.durMin), floor: b.floor || 1, window: !!b.window };
@@ -262,7 +279,7 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
     async getSettings() { return copy(st.settings); },
     async saveSettings(s) {
       needChu();
-      const n = { ...st.settings, ...s };
+      const n = { ...st.settings, ...s, specialDays: st.settings.specialDays };   // ngày riêng lưu riêng (saveSpecialDay)
       for (const k of ['holdMin', 'freeMin', 'graceMin', 'lateMin', 'perBox', 'extraPrice', 'minPerPerson', 'noOrderMin', 'moveBeforeMin']) n[k] = Number(n[k]);
       n.onlineOn = n.onlineOn !== false && n.onlineOn !== 'false'; n.shopPhone = String(n.shopPhone || '').trim(); n.tiktokUrl = String(n.tiktokUrl || '').trim();
       n.paper = String(n.paper); n.shopName = String(n.shopName || '').trim() || 'Lela Box'; n.billFooter = String(n.billFooter || '').trim();
@@ -271,6 +288,30 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       if (n.close <= n.open) err('LOI', 'Giờ đóng cửa phải sau giờ mở cửa');
       if (n.perBox < 1 || n.freeMin < 30 || n.holdMin < 30) err('LOI', 'Số chưa hợp lệ');
       st.settings = n; save(); return copy(n);
+    },
+
+    async saveSpecialDay(p) {
+      needChu();
+      const date = dayArg(p && p.date);
+      const note = String(p.note || '').replace(/\s+/g, ' ').trim();
+      if (note.length > 100) err('LOI', 'Ghi chú dài quá (tối đa 100 chữ)');
+      const closed = p.closed === true || p.closed === 'true';
+      let open = null, close = null;
+      if (!closed) {
+        open = String(p.open || ''); close = String(p.close || '');
+        if (!open || !close) err('LOI', 'Chọn giờ mở và giờ đóng cửa');
+        if (!/^\d{2}:(00|30)$/.test(open) || !/^\d{2}:(00|30)$/.test(close)) err('LOI', 'Giờ mở / đóng cửa phải tròn giờ hoặc rưỡi (vd 08:00, 08:30)');
+        if (close <= open) err('LOI', 'Giờ đóng cửa phải sau giờ mở cửa');
+      }
+      st.settings.specialDays = [...st.settings.specialDays.filter((d) => d.date !== date), { date, closed, open, close, note }]
+        .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+      save(); return copy({ days: daysFrom(), affected: affectedOf(date) });
+    },
+    async deleteSpecialDay(day) {
+      needChu();
+      const date = dayArg(day);
+      st.settings.specialDays = st.settings.specialDays.filter((d) => d.date !== date);   // không có thì thôi (bấm đúp không báo lỗi)
+      save(); return copy({ days: daysFrom(), affected: affectedOf(date) });
     },
 
     async listBoxes({ all = false } = {}) { return copy(st.boxes.filter((b) => all || b.active).sort((a, b) => a.sort - b.sort)); },

@@ -117,4 +117,17 @@ await t('bấm nút lúc mất mạng (khách đặt chỗ, đăng nhập, quên
   eq(kq, ['MANG true', 'MANG true', 'MANG true', 'MANG true']);
 });
 
+// Đợt 3: tên hàm + tham số lưu / xoá ngày riêng
+await t('saveSpecialDay / deleteSpecialDay gọi đúng hàm máy chủ', async () => {
+  const realLS = globalThis.localStorage;
+  globalThis.localStorage = { getItem: () => JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 3600000 }), setItem() {}, removeItem() {} };
+  const s = createSupabaseStore({ supabaseUrl: 'https://x.supabase.co', anonKey: 'k' });
+  const calls = [];
+  globalThis.fetch = async (url, o) => { calls.push([url.replace('https://x.supabase.co/rest/v1/rpc/', ''), JSON.parse(o.body)]); return { ok: true, status: 200, json: async () => ({ days: [], affected: [] }) }; };
+  const p = { date: '2026-12-24', closed: true, open: null, close: null, note: 'Nghỉ' };
+  await s.saveSpecialDay?.(p); await s.deleteSpecialDay?.('2026-12-24');
+  globalThis.localStorage = realLS;
+  eq(calls, [['app_special_day_save', { p }], ['app_special_day_delete', { p_day: '2026-12-24' }]]);
+});
+
 done();

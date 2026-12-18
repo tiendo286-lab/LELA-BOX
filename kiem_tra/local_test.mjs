@@ -269,4 +269,70 @@ await t('thẻ khách chỉ mang 15 lượt gần nhất, số lần đến vẫ
   eq([c.visits.length, c.visitsCount, c.visits[0].date], [15, 20, addDays(D, -1)]);
 });
 
+// ===== Đợt 3: ngày nghỉ, giờ riêng (giống tệp máy chủ 08) =====
+const D2n = addDays(D, 2), D3n = addDays(D, 3), D4n = addDays(D, 4);
+await t('ngày riêng: chỉ Chủ lưu / xoá; Chủ lưu nghỉ → days + cài đặt + bảng box có ngày đó', async () => {
+  const s = await fresh('u_ql');
+  const a = await code(() => s.saveSpecialDay({ date: D2n, closed: true, note: '' })), a2 = await code(() => s.deleteSpecialDay(D2n));
+  await s.login('u_a'); const b = await code(() => s.saveSpecialDay({ date: D2n, closed: true, note: '' }));
+  await s.login('u_chu'); const r = await s.saveSpecialDay({ date: D2n, closed: true, note: '  Nghỉ   Tết ' });
+  const one = { date: D2n, closed: true, open: null, close: null, note: 'Nghỉ Tết' };
+  eq([a, a2, b, r.days, r.affected, (await s.getSettings()).specialDays, (await s.snapshot(D)).settings.specialDays], ['QUYEN', 'QUYEN', 'QUYEN', [one], [], [one], [one]]);
+});
+await t('ngày riêng sai luật → đúng chữ lỗi; hôm nay vẫn lưu được', async () => {
+  const s = await fresh('u_chu');
+  const m = (p) => msg(() => s.saveSpecialDay(p));
+  eq([await m({ closed: true }), await m({ date: addDays(D, -1), closed: true }), await m({ date: D3n, closed: true, note: 'x'.repeat(101) }),
+    await m({ date: D3n, closed: false, open: '14:00' }), await m({ date: D3n, closed: false, open: '14:15', close: '20:00' }),
+    await m({ date: D3n, closed: false, open: '14:00', close: '13:00' }), await msg(() => s.deleteSpecialDay(addDays(D, -1))),
+    await code(() => s.saveSpecialDay({ date: D, closed: false, open: '08:00', close: '20:00', note: '' }))],
+  ['LOI: Chọn ngày', 'LOI: Ngày đã qua', 'LOI: Ghi chú dài quá (tối đa 100 chữ)', 'LOI: Chọn giờ mở và giờ đóng cửa',
+    'LOI: Giờ mở / đóng cửa phải tròn giờ hoặc rưỡi (vd 08:00, 08:30)', 'LOI: Giờ đóng cửa phải sau giờ mở cửa', 'LOI: Ngày đã qua', 'OK']);
+});
+await t('ngày riêng: lượt bị ảnh hưởng (giờ riêng chỉ lượt ngoài giờ, nghỉ thì mọi lượt), lượt giữ nguyên', async () => {
+  const s = await fresh('u_a');
+  const x = await s.createBooking(B({ name: 'Sớm', phone: '0911000801', date: D4n, startMin: 600, durMin: 120, boxIds: ['b1'] }));
+  await s.createBooking(B({ name: 'Tối', phone: '0911000802', date: D4n, startMin: 1080, durMin: 120, boxIds: ['b2'] }));
+  await s.login('u_chu');
+  const r1 = await s.saveSpecialDay({ date: D4n, closed: false, open: '12:00', close: '22:00', note: '' });
+  const r2 = await s.saveSpecialDay({ date: D4n, closed: true, note: '' });
+  eq([r1.affected, r2.affected.map((a) => a.name), (await s.visitsRange(D4n, D4n)).map((v) => [v.status, v.durMin])],
+    [[{ id: x.visits[0].id, startMin: 600, durMin: 120, box: 'Box 1', name: 'Sớm', phone: '0911000801' }], ['Sớm', 'Tối'], [['dat', 120], ['dat', 120]]]);
+});
+await t('ngày riêng: xoá → hết ảnh hưởng (theo giờ chung), xoá 2 lần không lỗi', async () => {
+  const s = await fresh('u_chu');
+  await s.createBooking(B({ date: D4n, startMin: 600, durMin: 120, boxIds: ['b1'] }));
+  await s.saveSpecialDay({ date: D4n, closed: true, note: '' });
+  const r = await s.deleteSpecialDay(D4n), r2 = await code(() => s.deleteSpecialDay(D4n));
+  eq([r.days, r.affected, r2, (await s.getSettings()).specialDays], [[], [], 'OK', []]);
+});
+await t('ngày riêng: lưu Cài đặt chung không làm mất ngày riêng', async () => {
+  const s = await fresh('u_chu'); await s.saveSpecialDay({ date: D2n, closed: true, note: '' });
+  const st = await s.getSettings(); await s.saveSettings({ ...st, specialDays: [], close: '22:00' });
+  eq([(await s.getSettings()).close, (await s.getSettings()).specialDays.map((d) => d.date)], ['22:00', [D2n]]);
+});
+await t('pubInfo có 7 ngày: ngày thường, ngày nghỉ (giờ chung), ngày giờ riêng', async () => {
+  const s = await pubStore(); await s.login('u_chu');
+  await s.saveSpecialDay({ date: D2n, closed: true, note: 'Nghỉ Tết' }); await s.saveSpecialDay({ date: D3n, closed: false, open: '14:00', close: '20:00', note: '' });
+  await s.logout(); const i = await s.pubInfo();
+  eq([i.days && i.days.length, i.days && i.days[0], i.days && i.days[2], i.days && i.days[3]], [7, { date: D, closed: false, open: '08:00', close: '23:00', note: '' },
+    { date: D2n, closed: true, open: '08:00', close: '23:00', note: 'Nghỉ Tết' }, { date: D3n, closed: false, open: '14:00', close: '20:00', note: '' }]);
+});
+await t('ngày nghỉ: khách không xem / đặt / đổi được, nhân viên vẫn ghi phiếu', async () => {
+  const s = await pubStore(); await s.login('u_chu'); await s.saveSpecialDay({ date: D2n, closed: true, note: '' }); await s.logout();
+  const a = await msg(() => s.pubAvail(D2n, 600)), b = await msg(() => s.pubBook(P({ date: D2n, startMin: 600 })));
+  await s.pubBook(P()); const r = await s.pubLookup({ phone: '0987654321' });
+  const c = await msg(() => s.pubChange({ phone: '0987654321', ticket: r.ticket, bookingId: r.booking.id, date: D2n, startMin: 600, floor: 1, window: true }));
+  await s.login('u_a'); const d = await code(() => s.createBooking(B({ date: D2n, startMin: 600, boxIds: ['b3'] })));
+  eq([a, b, c, d], ['LOI: Quán nghỉ ngày này', 'LOI: Quán nghỉ ngày này', 'LOI: Quán nghỉ ngày này', 'OK']);
+});
+await t('ngày giờ riêng: khách đặt ngoài giờ bị báo, trong giờ giữ tới giờ đóng riêng (cả khi đổi)', async () => {
+  const s = await pubStore(); await s.login('u_chu'); await s.saveSpecialDay({ date: D3n, closed: false, open: '14:00', close: '20:00', note: '' }); await s.logout();
+  const a = await msg(() => s.pubBook(P({ date: D3n, startMin: 780 }))), b = await msg(() => s.pubBook(P({ date: D3n, startMin: 1155 })));
+  const c = (await s.pubBook(P({ date: D3n, startMin: 1080 }))).holdTo;
+  const r = await s.pubLookup({ phone: '0987654321' });
+  const x = await s.pubChange({ phone: '0987654321', ticket: r.ticket, bookingId: r.booking.id, date: D3n, startMin: 1110, floor: 1, window: true });
+  eq([a, b, c, x.booking.holdTo], ['LOI: Giờ này quán không nhận đặt online', 'LOI: Giờ này quán không nhận đặt online', '20:00', '20:00']);
+});
+
 done();

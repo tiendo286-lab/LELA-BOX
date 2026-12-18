@@ -126,6 +126,8 @@ export function createSupabaseStore({ supabaseUrl, anonKey }) {
     tick: () => rpc('app_tick'),
     getSettings: () => rpc('app_settings_get'),
     saveSettings: (s) => rpc('app_settings_save', { p: s }),
+    saveSpecialDay: (p) => rpc('app_special_day_save', { p }),
+    deleteSpecialDay: (date) => rpc('app_special_day_delete', { p_day: date }),
     listBoxes: ({ all = false } = {}) => rpc('app_boxes_list', { p_all: all }),
     saveBox: (b) => rpc('app_box_save', { p: b }),
 
