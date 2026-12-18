@@ -1,7 +1,7 @@
 // Bảng box theo giờ (máy quầy): mỗi box một dòng, trục giờ mở → đóng cửa, thanh màu theo lượt.
 // Bấm thanh → khung lượt; bấm chỗ trống → khách vãng lai (giờ hiện tại) hoặc ghi phiếu sẵn box + giờ.
 import { html, str, $, on, openSheet, toast, showError } from '../ui.js';
-import { fmtMin, fmtDur, fromMs, addDays, fmtDay, atMs, daySettings, dayNote } from '../time.js';
+import { fmtMin, fmtDur, fromMs, addDays, fmtDay, atMs, daySettings, dayNote, fitDay } from '../time.js';
 import { fmtPhone, noShowsOf, calledLog } from '../board.js';
 import { checkCheckIn, clashes, holdRange, suggestWalkIn } from '../rules.js';
 import { bars, axis } from '../timeline.js';
@@ -74,7 +74,12 @@ export default async function render(root, ctx) {
   }
 
   function drawGrid() {
-    const s = snap.settings, isToday = date === today(), nowMin = fromMs(ctx.now()).min, ds = daySettings(s, date);
+    const s = snap.settings, isToday = date === today(), nowMin = fromMs(ctx.now()).min;
+    const info = { name: who, chan: chanOf };
+    const visits = isToday ? snap.visits : snap.visits.filter((v) => v.status !== 'ngoi');
+    const barsOf = new Map(snap.boxes.map((b) => [b.id, bars(visits, b, date, ctx.now(), s, info)]));
+    // Lượt đặt nằm ngoài giờ của ngày (quán đổi giờ riêng sau khi khách đặt): nới trục cho vẫn thấy mà gọi khách (đợt 3)
+    const ds = fitDay(daySettings(s, date), [...barsOf.values()].flat().filter((r) => ['book', 'late', 'gone'].includes(r.kind)).map((r) => [r.fromMin, r.toMin]));
     const ax0 = axis(ds), cut = isToday ? Math.floor(nowMin / 60) * 60 - 180 : null;   // Hôm nay: bỏ giờ cách đây hơn 3 tiếng
     const canCut = cut != null && cut > ax0.openMin && cut < ax0.closeMin - 60;
     const ax = canCut && !full ? axis(ds, cut) : ax0, span = ax.closeMin - ax.openMin;
@@ -85,8 +90,6 @@ export default async function render(root, ctx) {
     $('#tl', root).style.setProperty('--hours', span / 60);
     const pct = (m) => ((Math.min(Math.max(m, ax.openMin), ax.closeMin) - ax.openMin) / span * 100).toFixed(3) + '%';
     const wid = (a, b) => ((Math.min(b, ax.closeMin) - Math.max(a, ax.openMin)) / span * 100).toFixed(3) + '%';
-    const info = { name: who, chan: chanOf };
-    const visits = isToday ? snap.visits : snap.visits.filter((v) => v.status !== 'ngoi');
     const floors = [1, 2].map((f) => ({ f, rows: snap.boxes.filter((b) => (Number(b.floor) === 2 ? 2 : 1) === f) })).filter((x) => x.rows.length);
     const money = (b) => { const os = FEATURES.ban && snap.orderStats && snap.orderStats[b.visitId]; return (b.kind === 'sit' || b.kind === 'warn') && os && os.total ? `${b.sub} · ${fmtMoney(os.total)}` : b.sub; };
     // Thanh: chữ 2 dòng. Kèm nhãn bên cạnh (ẩn), hiện khi thanh hẹp quá không đủ chỗ (xem fitBars)
@@ -100,7 +103,7 @@ export default async function render(root, ctx) {
           return html`<div class="tl-row"><div class="tl-name"><b>${b.name}</b><span class="tag ${b.window ? 'w' : ''}">${b.window ? 'Cửa sổ' : 'Thường'}</span></div>
             <div class="lane ${off ? 'off' : ''}" data-box="${b.id}" style="${`--h:${span / 60}`}">
               ${off ? html`<span class="lane-off">Tạm ngừng</span>` : ''}
-              ${bars(visits, b, date, ctx.now(), s, info).filter((r) => r.toMin > ax.openMin && r.fromMin < ax.closeMin).map(bar)}
+              ${barsOf.get(b.id).filter((r) => r.toMin > ax.openMin && r.fromMin < ax.closeMin).map(bar)}
               ${isToday && nowMin >= ax.openMin && nowMin <= ax.closeMin ? html`<i class="now-line" style="${`left:${pct(nowMin)}`}"></i>` : ''}
             </div></div>`;
         })}`)}`);

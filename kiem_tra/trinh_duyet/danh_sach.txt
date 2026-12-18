@@ -67,3 +67,5 @@ flow_ngay_nghi chu phone
 flow_ngay_nghi ql
 flow_bang_nghi nv
 flow_bang_nghi nv phone
+flow_ngoai_gio nv
+flow_ngoai_gio nv phone

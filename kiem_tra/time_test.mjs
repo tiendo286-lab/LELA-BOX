@@ -27,4 +27,13 @@ await t('daySettings ngày giờ riêng', () => eq([pick(tm.daySettings?.(SD, '2
 await t('daySettings thiếu specialDays', () => eq(pick(tm.daySettings?.({ open: '08:00', close: '23:00' }, '2026-12-25')), ['08:00', '23:00', false, '', undefined]));
 await t('dayNote: ngày thường null, ngày nghỉ, ngày giờ riêng', () => eq([tm.dayNote?.(SD, '2026-12-23'), tm.dayNote?.(SD, '2026-12-24'), tm.dayNote?.(SD, '2026-12-25'), tm.dayNote?.({ open: '08:00', close: '23:00' }, '2026-12-25')],
   [null, { closed: true, title: 'Quán nghỉ ngày này', note: 'Nghỉ Noel' }, { closed: false, title: 'Giờ riêng ngày này: 14:00 – 20:00', note: 'Sửa điện' }, null]));
+// fitDay: khung giờ để VẼ một ngày, nới tròn giờ cho đủ các lượt nằm ngoài giờ của ngày (lượt đặt trước khi quán đổi giờ riêng)
+const G = { open: '12:00', close: '20:00', holdMin: 180 };
+const win = (x) => x && dayWindow(x);
+await t('fitDay: không có lượt ngoài giờ thì giữ nguyên', () => eq([tm.fitDay?.(G, []) === G, tm.fitDay?.(G, [[720, 840], [1080, 1200]]) === G], [true, true]));
+await t('fitDay: lượt 10:00–12:00 trước giờ mở 12:00 → mở 10:00', () => eq(win(tm.fitDay?.(G, [[600, 720]])), { openMin: 600, closeMin: 1200 }));
+await t('fitDay: lượt 21:00–23:00 sau giờ đóng 20:00 → đóng 23:00', () => eq(win(tm.fitDay?.(G, [[1260, 1380]])), { openMin: 720, closeMin: 1380 }));
+await t('fitDay: lượt lẻ 15 phút nới tròn giờ', () => eq(win(tm.fitDay?.(G, [[615, 705], [1215, 1245]])), { openMin: 600, closeMin: 1260 }));
+await t('fitDay: lượt tới nửa đêm → đóng 00:00 (= 24:00)', () => eq(win(tm.fitDay?.({ open: '08:00', close: '22:00' }, [[1350, 1440]])), { openMin: 480, closeMin: 1440 }));
+await t('fitDay: giữ các cài đặt khác của ngày', () => eq((tm.fitDay?.({ ...G, closed: false, note: 'Sửa điện' }, [[600, 720]]) || {}).note, 'Sửa điện'));
 done();

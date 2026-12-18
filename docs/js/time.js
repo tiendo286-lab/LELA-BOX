@@ -38,6 +38,18 @@ export function dayNote(s, date) {
   return x.closed ? { closed: true, title: 'Quán nghỉ ngày này', note: x.note || '' } : { closed: false, title: `Giờ riêng ngày này: ${x.open} – ${x.close}`, note: x.note || '' };
 }
 
+// Khung giờ để VẼ một ngày (trục Bảng box, hàng Lịch): giờ của ngày, nới tròn giờ cho đủ các lượt [từ, đến] (phút) nằm ngoài.
+// Vd lượt đặt trước khi quán đổi sang giờ riêng hẹp hơn: vẫn phải thấy trên bảng để gọi khách (đợt 3). Không lượt nào ngoài → giữ nguyên.
+export function fitDay(ds, spans) {
+  const w = dayWindow(ds);
+  let lo = w.openMin, hi = w.closeMin;
+  for (const [a, b] of spans || []) { if (a < lo) lo = a; if (b > hi) hi = b; }
+  if (lo === w.openMin && hi === w.closeMin) return ds;
+  if (lo < w.openMin) lo = Math.max(0, Math.floor(lo / 60) * 60);
+  if (hi > w.closeMin) hi = Math.ceil(hi / 60) * 60;
+  return { ...ds, open: fmtMin(lo), close: fmtMin(hi) };
+}
+
 export function slots(settings, step = 30) {
   const { openMin, closeMin } = dayWindow(settings);
   const out = [];

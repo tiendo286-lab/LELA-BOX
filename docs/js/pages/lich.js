@@ -1,6 +1,6 @@
 // Lịch đặt trước: chọn ngày + giờ → box trống → đặt; lịch cả ngày; tìm phiếu theo SĐT / tên.
 import { html, raw, str, $, on } from '../ui.js';
-import { fmtMin, fmtDay, fromMs, addDays, slots, atMs, dayWindow, daySettings, dayNote } from '../time.js';
+import { fmtMin, fmtDay, fromMs, addDays, slots, atMs, dayWindow, daySettings, dayNote, fitDay } from '../time.js';
 import { freeBoxes, suggestBoxCount, STATUS_LABEL } from '../rules.js';
 import { fmtPhone } from '../board.js';
 import { openBooking } from './phieu.js';
@@ -83,7 +83,8 @@ export default async function render(root, ctx) {
     const boxes = snap.boxes.filter((b) => b.active !== false);
     const vs = snap.visits.filter((v) => v.date === date && ['dat', 'ngoi', 've'].includes(v.status))
       .map((v) => ({ v, sp: span(v) })).sort((a, b) => a.sp[0] - b.sp[0]);
-    const ds = daySettings(s, date), { openMin, closeMin } = dayWindow(ds);
+    // Lượt đặt nằm ngoài giờ của ngày (quán đổi giờ riêng sau khi khách đặt): nới hàng giờ cho vẫn thấy (đợt 3)
+    const ds = fitDay(daySettings(s, date), vs.filter((x) => x.v.status === 'dat').map((x) => x.sp)), { openMin, closeMin } = dayWindow(ds);
     const rows = slots(ds);
     const rowOf = (m) => Math.max(0, Math.min(rows.length, Math.round((m - openMin) / 30)));
     const block = (x, extra = '') => html`<button type="button" class="vis st-${x.v.status}" ${x.v.status === 've' ? html`data-visit="${x.v.id}"` : x.v.bookingId ? html`data-booking="${x.v.bookingId}"` : ''} ${raw(extra)}>

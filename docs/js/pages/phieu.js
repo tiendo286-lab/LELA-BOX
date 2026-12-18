@@ -23,8 +23,11 @@ export async function openBooking(ctx, opts = {}) {
   const cust = booking ? snap.customers.find((c) => c.id === booking.customerId) || {} : opts.customer || {};
   const openVisits = mine.filter((v) => v.status === 'dat');
   const nowMin = fromMs(ctx.now()).min;
-  const startsOf = (d) => { const ds = daySettings(s, d); return slots(ds, 15).filter((m) => m <= dayWindow(ds).closeMin - 60)
-    .filter((m) => d !== today || m > nowMin || (booking && booking.date === d && booking.startMin === m)); };
+  // Sửa phiếu: giờ đang đặt luôn có trong danh sách, kể cả khi nằm ngoài giờ của ngày (quán đổi giờ riêng sau khi khách đặt —
+  // đợt 3). Không có thì ô giờ tự nhảy sang mốc đầu và bấm Lưu là dời giờ khách mà không ai biết; có thì kiểm phiếu báo lỗi giờ.
+  const startsOf = (d) => { const ds = daySettings(s, d), own = booking && booking.date === d ? booking.startMin : null;
+    const list = slots(ds, 15).filter((m) => m <= dayWindow(ds).closeMin - 60).filter((m) => d !== today || m > nowMin || m === own);
+    return own != null && !list.includes(own) ? [...list, own].sort((a, b) => a - b) : list; };
   const days = Array.from({ length: 7 }, (_, i) => addDays(today, i));
   const f0 = {
     name: cust.name || '', phone: cust.phone || '', tiktok: cust.tiktok || '',

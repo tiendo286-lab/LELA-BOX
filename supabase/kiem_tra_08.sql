@@ -168,5 +168,22 @@ begin
   if m1 is null then ok := ok + 1; r := r || 'ĐẠT mọi chỗ dùng giờ của chính ngày đó; ';
   else bad := bad + 1; r := r || 'SAI còn hàm dùng giờ chung (' || m1 || '); '; end if;
 
+  -- 15. Lượt đặt trước khi quán đổi giờ riêng hẹp hơn (D5: lượt 19:00–21:00, sau đó giờ riêng 12:00–20:00):
+  --     sửa dòng mà không đổi giờ (Đổi box) KHÔNG cắt giờ giữ box; sửa giờ đến thì mới cắt theo giờ đóng của ngày
+  perform set_config('request.jwt.claims', as_nv, true);
+  x := app_booking_create(jsonb_build_object('name', 'Khách thử 08f', 'phone', '0900000807', 'date', today + 5, 'startMin', 1140, 'durMin', 120,
+                                             'boxIds', jsonb_build_array('b6'), 'people', 1));
+  v1 := x->'visits'->0->>'id';
+  perform set_config('request.jwt.claims', as_chu, true);
+  perform app_special_day_save(jsonb_build_object('date', today + 5, 'closed', false, 'open', '12:00', 'close', '20:00'));
+  perform set_config('request.jwt.claims', as_nv, true);
+  perform app_move_box(v1, 'b7');
+  m1 := (select box_id || ' ' || dur_min from visits where id = v1);
+  update visits set start_min = 1110 where id = v1;   -- đổi giờ đến 18:30 → giữ tới giờ đóng riêng 20:00 = 90 phút
+  m2 := (select dur_min::text from visits where id = v1);
+  if m1 = 'b7 120' and m2 = '90'
+  then ok := ok + 1; r := r || 'ĐẠT đổi box không cắt giờ giữ box của lượt ngoài giờ riêng; ';
+  else bad := bad + 1; r := r || 'SAI cắt giờ giữ box (sau đổi box: ' || coalesce(m1, 'null') || ' | sau đổi giờ: ' || coalesce(m2, 'null') || '); '; end if;
+
   raise exception 'REPORT>> % — % đạt, % sai', case when bad = 0 then 'ĐẠT HẾT' else 'CÓ MỤC SAI' end || ' ' || r, ok, bad;
 end $$;

@@ -80,6 +80,10 @@ $$;
 create or replace function public.app__clip_dur() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
+  -- Sửa dòng mà không đổi ngày / giờ đến / thời gian (Đổi box, đổi trạng thái…): giữ nguyên thời gian giữ box. Lượt đặt trước khi
+  -- quán đổi sang giờ riêng hẹp hơn không bị cắt giờ ngầm (đợt 3) — chỉ cắt khi ghi mới hoặc khi chính giờ của lượt thay đổi
+  if TG_OP = 'UPDATE' and new.biz_date is not distinct from old.biz_date and new.start_min is not distinct from old.start_min
+     and new.dur_min is not distinct from old.dur_min then return new; end if;
   if new.start_min is not null and new.dur_min is not null then
     -- Phiếu đặt (cả nhân viên ghi) giữ box tối đa hold_min (anh Tiến 03/12); lượt đang ngồi không cắt theo hold_min
     if TG_TABLE_NAME = 'bookings' then new.dur_min := least(new.dur_min, (select hold_min from settings where id = 1));
