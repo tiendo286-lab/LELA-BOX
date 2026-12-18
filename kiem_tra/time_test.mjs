@@ -36,4 +36,8 @@ await t('fitDay: lượt 21:00–23:00 sau giờ đóng 20:00 → đóng 23:00',
 await t('fitDay: lượt lẻ 15 phút nới tròn giờ', () => eq(win(tm.fitDay?.(G, [[615, 705], [1215, 1245]])), { openMin: 600, closeMin: 1260 }));
 await t('fitDay: lượt tới nửa đêm → đóng 00:00 (= 24:00)', () => eq(win(tm.fitDay?.({ open: '08:00', close: '22:00' }, [[1350, 1440]])), { openMin: 480, closeMin: 1440 }));
 await t('fitDay: giữ các cài đặt khác của ngày', () => eq((tm.fitDay?.({ ...G, closed: false, note: 'Sửa điện' }, [[600, 720]]) || {}).note, 'Sửa điện'));
+// openAt: quán có mở lúc khách hẹn không — lượt nhả lúc quán đóng (ngày nghỉ / ngoài giờ riêng) không tính là khách không đến
+await t('openAt: ngày thường / ngày nghỉ / trước giờ mở riêng / từ giờ đóng riêng / trong giờ riêng', () => eq(
+  [tm.openAt?.(SD, '2026-12-23', 600), tm.openAt?.(SD, '2026-12-24', 600), tm.openAt?.(SD, '2026-12-25', 780), tm.openAt?.(SD, '2026-12-25', 1200), tm.openAt?.(SD, '2026-12-25', 840)],
+  [true, false, false, false, true]));
 done();

@@ -230,9 +230,20 @@ export async function mount(outer, store) {
   }
 
   // ===== ③ Lượt đang có · ⑤ hỏi lại khi huỷ =====
+  // Lượt của khách rơi vào ngày quán nghỉ / ngoài giờ riêng (quán đổi sau khi khách đặt): báo ngay trên màn lượt đặt (đợt 3)
+  function luuYOf(b) {
+    const di = dayInfo(b.date);
+    if (!di) return '';
+    const act = (doi) => (b.canEdit ? `Bạn ${doi} giúp Lela nhé.` : 'Vui lòng gọi hotline của quán để đổi hoặc huỷ.');
+    if (di.closed) return `Ngày này quán nghỉ${di.note ? ` (${di.note})` : ''}. ${act('đổi sang ngày khác hoặc huỷ')}`;
+    const w = dayWindow(daySettings(ctxOf().settings, b.date));
+    if (b.startMin < w.openMin || b.startMin >= w.closeMin) return `Ngày này quán mở ${hm(di.open)} – ${hm(di.close)}, giờ hẹn của bạn ngoài giờ mở. ${act('đổi giờ')}`;
+    return '';
+  }
+
   function coHtml() {
     const b = S.booking;
-    const cut = b.startMin - 30;
+    const cut = b.startMin - 30, luuY = luuYOf(b);
     const cutTx = fmtMin(Math.max(0, cut)) + (b.date !== S.info.today ? ' ngày ' + dayNum(b.date) : '');
     return html`
       <div class="dat-hero dat-hero-s"><img src="${IMG}box12.jpg" alt="Box số 12 có cửa sổ">
@@ -249,6 +260,7 @@ export async function mount(outer, store) {
           <div class="dat-ticket-cut"><span></span><span></span></div>
           <div class="dat-ticket-foot"><span>Tên: <b>${b.name || '—'}</b></span><span class="dat-num">${phoneMask(S.ph)}</span></div>
         </div>
+        ${luuY ? html`<div class="dat-luu-y" role="alert">${luuY}</div>` : ''}
         ${b.canEdit ? html`
           <button type="button" class="dat-btn" data-doi>${raw(ICON_CLOCK)}Đổi ngày, giờ hoặc box</button>
           <button type="button" class="dat-btn-red" data-huy>Huỷ lượt đặt</button>
@@ -464,11 +476,13 @@ export async function mount(outer, store) {
     }
   }
 
-  // Lỗi mạng khi đổi ngày / giờ: báo ở thanh dưới, không im lặng; lỗi của quán (vd Quán nghỉ ngày này) báo đúng chữ
+  // Lỗi khi đổi ngày / giờ: báo ở thanh dưới, không im lặng. Quán vừa đặt ngày nghỉ thì báo đúng chữ + tải lại 7 ngày;
+  // lỗi khác (mạng, máy chủ bận — có khi kèm chữ kỹ thuật) vẫn báo Mạng chậm
   const safe = (fn) => async (...a) => {
     try { await fn(...a); } catch (e) {
-      S.msg = e && e.code === 'LOI' && e.message ? e.message : 'Mạng chậm, thử lại giúp Lela nhé';
-      if (closedMsg(S.msg)) await reloadDays();
+      const off = closedMsg(e && e.message);
+      S.msg = off ? 'Quán nghỉ ngày này' : 'Mạng chậm, thử lại giúp Lela nhé';
+      if (off) await reloadDays();
       paint();
     }
   };

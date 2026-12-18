@@ -1,5 +1,5 @@
 // Số liệu báo cáo (thuần).
-import { atMs, addDays, slots, fromMs, dayWindow, daySettings } from './time.js';
+import { atMs, addDays, slots, fromMs, dayWindow, daySettings, openAt } from './time.js';
 import { extraHours } from './rules.js';
 
 const MIN = 60000;
@@ -11,7 +11,10 @@ function eachDate(from, to) { const out = []; for (let d = from; d <= to; d = ad
 // Thứ trong tuần: T2 = 0 … CN = 6
 const weekdayIdx = (iso) => (new Date(atMs(iso, 12 * 60)).getUTCDay() + 6) % 7;
 
-export function dailyCounts(visits, from, to) {
+// Không đến = khách bỏ hẹn: bỏ lượt nhả lúc quán đóng (ngày nghỉ / hẹn ngoài giờ riêng) khi có cài đặt s (đợt 3)
+const khachVang = (v, s) => v.status === 'vang' && (!s || v.startMin == null || openAt(s, v.date, v.startMin));
+
+export function dailyCounts(visits, from, to, s) {
   return eachDate(from, to).map((date) => {
     const vs = visits.filter((v) => v.date === date);
     const mins = vs.filter((v) => v.status === 've').reduce((a, v) => a + minutesOf(v), 0);
@@ -19,7 +22,7 @@ export function dailyCounts(visits, from, to) {
       date,
       datTruoc: vs.filter((v) => used(v) && v.bookingId).length,
       vangLai: vs.filter((v) => used(v) && !v.bookingId).length,
-      khongDen: vs.filter((v) => v.status === 'vang').length,
+      khongDen: vs.filter((v) => khachVang(v, s)).length,
       huy: vs.filter((v) => v.status === 'huy').length,
       gioNgoi: Math.round((mins / 60) * 10) / 10,
     };
@@ -27,11 +30,11 @@ export function dailyCounts(visits, from, to) {
 }
 
 // 4 ô số tổng đầu trang Báo cáo: lượt khách (đặt trước / vãng lai), không đến (web tự nhả), phút ngồi (tổng, trung bình mỗi lượt đã về)
-export function totals(visits, from, to) {
+export function totals(visits, from, to, s) {
   const vs = visits.filter((v) => v.date >= from && v.date <= to);
   const ve = vs.filter((v) => v.status === 've');
   const phut = ve.reduce((a, v) => a + minutesOf(v), 0);
-  const kd = vs.filter((v) => v.status === 'vang');
+  const kd = vs.filter((v) => khachVang(v, s));
   return {
     luot: vs.filter(used).length,
     datTruoc: vs.filter((v) => used(v) && v.bookingId).length,

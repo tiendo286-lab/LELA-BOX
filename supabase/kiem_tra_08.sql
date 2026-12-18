@@ -185,5 +185,48 @@ begin
   then ok := ok + 1; r := r || 'ĐẠT đổi box không cắt giờ giữ box của lượt ngoài giờ riêng; ';
   else bad := bad + 1; r := r || 'SAI cắt giờ giữ box (sau đổi box: ' || coalesce(m1, 'null') || ' | sau đổi giờ: ' || coalesce(m2, 'null') || '); '; end if;
 
+  -- 16. Nhập sai không lộ lỗi máy: ngày trống → 'Chọn ngày' (kiểm quyền TRƯỚC khi đọc ngày); giờ 24:00 / chữ lạ → luật giờ tròn;
+  --     lưu / xoá ngày riêng giữ khoá ghi chung 4242 (lượt khách đặt cùng lúc không lọt khỏi danh sách gọi)
+  perform set_config('request.jwt.claims', as_chu, true);
+  begin perform app_special_day_save(jsonb_build_object('date', '', 'closed', true)); m1 := 'không lỗi'; exception when others then m1 := sqlerrm; end;
+  begin perform app_special_day_save(jsonb_build_object('date', today + 6, 'closed', false, 'open', '12:00', 'close', '24:00')); m2 := 'không lỗi'; exception when others then m2 := sqlerrm; end;
+  begin perform app_special_day_save(jsonb_build_object('date', today + 6, 'closed', false, 'open', 'abc', 'close', '20:00')); m3 := 'không lỗi'; exception when others then m3 := sqlerrm; end;
+  perform set_config('request.jwt.claims', as_nv, true);
+  begin perform app_special_day_save(jsonb_build_object('date', '', 'closed', true)); m4 := 'không lỗi'; exception when others then m4 := sqlerrm; end;
+  if m1 = 'LOI: Chọn ngày' and m2 = 'LOI: Giờ mở / đóng cửa phải tròn giờ hoặc rưỡi (vd 08:00, 08:30)' and m3 = m2 and m4 like 'QUYEN%'
+     and pg_get_functiondef('public.app_special_day_save(jsonb)'::regprocedure) like '%pg_advisory_xact_lock(4242)%'
+     and pg_get_functiondef('public.app_special_day_delete(date)'::regprocedure) like '%pg_advisory_xact_lock(4242)%'
+     and not exists (select 1 from special_days where day = today + 6)
+  then ok := ok + 1; r := r || 'ĐẠT nhập sai báo chữ dễ hiểu, kiểm quyền trước, có khoá ghi; ';
+  else bad := bad + 1; r := r || 'SAI nhập sai (' || coalesce(m1, 'null') || ' | ' || coalesce(m2, 'null') || ' | ' || coalesce(m3, 'null') || ' | ' || coalesce(m4, 'null') || '); '; end if;
+  delete from special_days where day = today + 6;   -- dọn nếu lỡ lưu được (để mục sau chạy độc lập)
+
+  -- 17. 'Không đến' không tính lượt nhả do quán đóng: ngày quán nghỉ (D6), giờ hẹn ngoài giờ mở riêng (D1 mở 12:00–20:00, hẹn 10:00);
+  --     hẹn trong giờ mở (D1 13:00) vẫn tính; danh sách Khách › Từng không đến chỉ có người hẹn trong giờ
+  perform set_config('request.jwt.claims', as_nv, true);
+  x := app_booking_create(jsonb_build_object('name', 'Khách thử 08g', 'phone', '0900000808', 'date', today + 6, 'startMin', 600, 'durMin', 120,
+                                             'boxIds', jsonb_build_array('b8'), 'people', 1));
+  v1 := x->'visits'->0->>'id';
+  x := app_booking_create(jsonb_build_object('name', 'Khách thử 08h', 'phone', '0900000809', 'date', today + 1, 'startMin', 600, 'durMin', 120,
+                                             'boxIds', jsonb_build_array('b9'), 'people', 1));
+  v2 := x->'visits'->0->>'id';
+  x := app_booking_create(jsonb_build_object('name', 'Khách thử 08i', 'phone', '0900000810', 'date', today + 1, 'startMin', 780, 'durMin', 120,
+                                             'boxIds', jsonb_build_array('b10'), 'people', 1));
+  kid := x->'visits'->0->>'id';
+  perform set_config('request.jwt.claims', as_chu, true);
+  perform app_special_day_save(jsonb_build_object('date', today + 6, 'closed', true));
+  perform app_special_day_save(jsonb_build_object('date', today + 1, 'closed', false, 'open', '12:00', 'close', '20:00'));
+  update visits set status = 'vang' where id in (v1, v2, kid);
+  perform set_config('request.jwt.claims', as_nv, true);
+  m1 := app__no_shows((select customer_id from visits where id = v1)) || '/' || app__no_shows((select customer_id from visits where id = v2))
+        || '/' || app__no_shows((select customer_id from visits where id = kid));
+  m2 := (select string_agg(e->'customer'->>'name', ',' order by e->'customer'->>'name') from jsonb_array_elements(app_customers_lists()->'vang') e);
+  if m1 = '0/0/1' and m2 = 'Khách thử 08i'
+     and (case when to_regprocedure('public.app__open_at(date, integer)') is null then false
+               else not has_function_privilege('anon', 'public.app__open_at(date, integer)', 'execute')
+                and not has_function_privilege('authenticated', 'public.app__open_at(date, integer)', 'execute') end)
+  then ok := ok + 1; r := r || 'ĐẠT lượt nhả do quán đóng không tính là khách không đến; ';
+  else bad := bad + 1; r := r || 'SAI đếm không đến (' || coalesce(m1, 'null') || ' | ' || coalesce(m2, 'null') || '); '; end if;
+
   raise exception 'REPORT>> % — % đạt, % sai', case when bad = 0 then 'ĐẠT HẾT' else 'CÓ MỤC SAI' end || ' ' || r, ok, bad;
 end $$;

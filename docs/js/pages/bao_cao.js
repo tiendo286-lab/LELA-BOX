@@ -74,8 +74,8 @@ export default async function render(root, ctx) {
     const items = itemSales(orders, from, to);
     const em = extraMoney(orders, from, to);
     const disc = discountSummary(orders.filter((o) => o.status === 'da_thu'));
-    const daily = dailyCounts(vs, from, to);
-    const tt = totals(vs, from, to);
+    const daily = dailyCounts(vs, from, to, s);
+    const tt = totals(vs, from, to, s);
     const peak = peakGrid(vs, from, to, s);
     const ex = extraList(vs, from, to, s);
     const sum = daily.reduce((a, d) => ({ dat: a.dat + d.datTruoc, vl: a.vl + d.vangLai, kd: a.kd + d.khongDen }), { dat: 0, vl: 0, kd: 0 });

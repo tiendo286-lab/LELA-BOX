@@ -1,7 +1,7 @@
 // Bảng box theo giờ (máy quầy): mỗi box một dòng, trục giờ mở → đóng cửa, thanh màu theo lượt.
 // Bấm thanh → khung lượt; bấm chỗ trống → khách vãng lai (giờ hiện tại) hoặc ghi phiếu sẵn box + giờ.
 import { html, str, $, on, openSheet, toast, showError } from '../ui.js';
-import { fmtMin, fmtDur, fromMs, addDays, fmtDay, atMs, daySettings, dayNote, fitDay } from '../time.js';
+import { fmtMin, fmtDur, fromMs, addDays, fmtDay, atMs, daySettings, dayNote, fitDay, dayWindow } from '../time.js';
 import { fmtPhone, noShowsOf, calledLog } from '../board.js';
 import { checkCheckIn, clashes, holdRange, suggestWalkIn } from '../rules.js';
 import { bars, axis } from '../timeline.js';
@@ -78,8 +78,11 @@ export default async function render(root, ctx) {
     const info = { name: who, chan: chanOf };
     const visits = isToday ? snap.visits : snap.visits.filter((v) => v.status !== 'ngoi');
     const barsOf = new Map(snap.boxes.map((b) => [b.id, bars(visits, b, date, ctx.now(), s, info)]));
-    // Lượt đặt nằm ngoài giờ của ngày (quán đổi giờ riêng sau khi khách đặt): nới trục cho vẫn thấy mà gọi khách (đợt 3)
-    const ds = fitDay(daySettings(s, date), [...barsOf.values()].flat().filter((r) => ['book', 'late', 'gone'].includes(r.kind)).map((r) => [r.fromMin, r.toMin]));
+    // Lượt nằm ngoài giờ của ngày (đợt 3): lượt đặt trước khi quán đổi giờ riêng, khách vào sau giờ đóng sớm → nới trục cho vẫn thấy.
+    // Lượt đặt: cả thanh; khách ngồi / đã về: chỉ khi thanh bắt đầu hẳn ngoài giờ (ngồi quá giờ đóng vẫn cắt ở giờ đóng như cũ)
+    const d0 = daySettings(s, date), w0 = dayWindow(d0), all = [...barsOf.values()].flat();
+    const ds = fitDay(d0, all.filter((r) => ['book', 'late', 'gone'].includes(r.kind)).map((r) => [r.fromMin, r.toMin])
+      .concat(all.filter((r) => ['sit', 'done'].includes(r.kind) && (r.fromMin >= w0.closeMin || r.toMin <= w0.openMin)).map((r) => [r.fromMin, r.fromMin + 15])));
     const ax0 = axis(ds), cut = isToday ? Math.floor(nowMin / 60) * 60 - 180 : null;   // Hôm nay: bỏ giờ cách đây hơn 3 tiếng
     const canCut = cut != null && cut > ax0.openMin && cut < ax0.closeMin - 60;
     const ax = canCut && !full ? axis(ds, cut) : ax0, span = ax.closeMin - ax.openMin;
@@ -358,7 +361,10 @@ export default async function render(root, ctx) {
     if (date < t) return toast('Ngày này đã qua', 'err');
     if (date === t && m < nowMin - 30) return toast('Giờ này đã qua', 'err');
     if (date === t && m <= nowMin + 15) return sheetWalk(b.id);
-    const startMin = Math.min(Math.floor(m / 15) * 15, ax.closeMin - 60);
+    // Trục có thể đã nới cho lượt ngoài giờ (đợt 3): bấm ngoài giờ mở thật của ngày thì báo, không mở phiếu với giờ sai
+    const w = dayWindow(daySettings(snap.settings, date));
+    if (m < w.openMin || m > w.closeMin) return toast('Ngoài giờ mở ngày này', 'err');
+    const startMin = Math.min(Math.floor(m / 15) * 15, w.closeMin - 60);
     if (await openBooking(ctx, { date, startMin, boxIds: [b.id] })) await draw();
   }
 

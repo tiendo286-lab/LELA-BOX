@@ -50,6 +50,15 @@ export function fitDay(ds, spans) {
   return { ...ds, open: fmtMin(lo), close: fmtMin(hi) };
 }
 
+// Quán có mở lúc khách hẹn không: ngày nghỉ, hoặc giờ hẹn trước giờ mở / từ giờ đóng của ngày → không (như app__open_at).
+// Lượt nhả lúc quán đóng KHÔNG tính là khách không đến (quán nghỉ / đổi giờ sau khi khách đặt)
+export function openAt(s, date, startMin) {
+  const ds = daySettings(s, date);
+  if (ds.closed) return false;
+  const w = dayWindow(ds);
+  return startMin >= w.openMin && startMin < w.closeMin;
+}
+
 export function slots(settings, step = 30) {
   const { openMin, closeMin } = dayWindow(settings);
   const out = [];

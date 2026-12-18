@@ -68,4 +68,29 @@ export default async function (h) {
   h.check(sel() === T2, 'hôm nay hết giờ, ngày mai nghỉ → tự chọn 21/11 (' + sel() + ')');
   h.check(!chip(T) && chip(T1)?.disabled, 'hôm nay hết giờ: không có thẻ hôm nay; ngày mai vẫn hiện Nghỉ');
   h.noOverflow('(tự chọn ngày)'); h.strange();
+
+  // 5. Máy chủ bận trả lỗi kỹ thuật (không phải lỗi của quán) lúc chọn giờ → vẫn báo Mạng chậm, không hiện chữ máy
+  const s0 = store(), orig = s0.pubAvail;
+  s0.pubAvail = async () => { const e = new Error('canceling statement due to statement timeout'); e.code = 'LOI'; throw e; };
+  try {
+    await h.click('[data-slot]');
+    const m = await h.waitFor(() => h.$('.dat-bar-err')?.textContent.trim());
+    h.check(m === 'Mạng chậm, thử lại giúp Lela nhé', 'lỗi kỹ thuật của máy chủ lúc chọn giờ: báo Mạng chậm (' + m + ')');
+  } finally { s0.pubAvail = orig; }
+
+  // 6. Khách đã đặt 23/11 10:00, sau đó quán đặt 23/11 nghỉ → màn lượt của khách báo quán nghỉ, nhắc đổi / huỷ
+  const T4 = '2026-11-23';
+  await asChu(async (s) => {
+    await s.createBooking({ name: 'Khách đặt trước', phone: '0933444555', tiktok: '', channel: 'tiktok', date: T4, startMin: 600, durMin: 120, people: 1, note: '', boxIds: ['b5'] });
+    await s.saveSpecialDay({ date: T4, closed: true, note: 'Sửa điện' });
+  });
+  await window.__lela.restart();
+  await h.go('#/dat');
+  await h.waitFor('#dat-sdt');
+  await h.fill('#dat-sdt', '0933 444 555');
+  await h.click('#dat-tiep');
+  await h.waitFor('.dat-ticket');
+  const ly = (h.$('.dat-luu-y')?.textContent || '').replace(/\s+/g, ' ').trim();
+  h.check(ly === 'Ngày này quán nghỉ (Sửa điện). Bạn đổi sang ngày khác hoặc huỷ giúp Lela nhé.', 'lượt đặt rơi vào ngày nghỉ: màn lượt của khách báo quán nghỉ (' + ly + ')');
+  h.noOverflow('(lượt rơi vào ngày nghỉ)'); h.strange();
 }

@@ -1,6 +1,6 @@
 // Bản cắm dữ liệu CHẠY THỬ: lưu trong trình duyệt (localStorage). Cùng giao diện với store/supabase.js.
 import * as clock from '../clock.js';
-import { atMs, fromMs, addDays, fmtDur, fmtMin, daySettings, dayWindow } from '../time.js';
+import { atMs, fromMs, addDays, fmtDur, fmtMin, daySettings, dayWindow, openAt } from '../time.js';
 import { checkBooking, checkCheckIn, clashes, holdRange, extraHours, normPhone, STATUS_LABEL, holdMinutes, onlineSlots, availByKind, pickBox, autoActions, maskName } from '../rules.js';
 import { addSales, ensureSales, addSalesSample, orderStatsOf, SALES_DEFAULTS } from './local_ban.js';
 import { CALLED } from '../board.js';
@@ -90,10 +90,11 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       topBox: top ? (st.boxes.find((b) => b.id === top[0]) || {}).name : null, createdAt: c.createdAt ?? null });
   }
   // Số lần không đến (như app__no_shows): đếm theo PHIẾU — phiếu có box bị nhả mà không box nào của phiếu có khách vào;
-  // phiếu 2–3 box cùng bị nhả là 1 lần; lượt không có phiếu tính riêng từng lượt
+  // phiếu 2–3 box cùng bị nhả là 1 lần; lượt không có phiếu tính riêng từng lượt; lượt nhả lúc quán đóng (ngày nghỉ / hẹn ngoài giờ riêng) không tính
   const noShowsOfC = (cid) => {
     const came = new Set(st.visits.filter((v) => v.bookingId && (v.status === 'ngoi' || v.status === 've')).map((v) => v.bookingId));
-    return new Set(st.visits.filter((v) => v.customerId === cid && v.status === 'vang' && !(v.bookingId && came.has(v.bookingId))).map((v) => v.bookingId || v.id)).size;
+    return new Set(st.visits.filter((v) => v.customerId === cid && v.status === 'vang' && !(v.bookingId && came.has(v.bookingId))
+      && openAt(st.settings, v.date, v.startMin ?? dayWindow(daySettings(st.settings, v.date)).openMin)).map((v) => v.bookingId || v.id)).size;
   };
   function splitPeople(people, n) {
     const out = []; let left = Math.max(1, Number(people) || 1);
@@ -300,7 +301,7 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       if (!closed) {
         open = String(p.open || ''); close = String(p.close || '');
         if (!open || !close) err('LOI', 'Chọn giờ mở và giờ đóng cửa');
-        if (!/^\d{2}:(00|30)$/.test(open) || !/^\d{2}:(00|30)$/.test(close)) err('LOI', 'Giờ mở / đóng cửa phải tròn giờ hoặc rưỡi (vd 08:00, 08:30)');
+        if (!/^([01]\d|2[0-3]):(00|30)$/.test(open) || !/^([01]\d|2[0-3]):(00|30)$/.test(close)) err('LOI', 'Giờ mở / đóng cửa phải tròn giờ hoặc rưỡi (vd 08:00, 08:30)');
         if (close <= open) err('LOI', 'Giờ đóng cửa phải sau giờ mở cửa');
       }
       st.settings.specialDays = [...st.settings.specialDays.filter((d) => d.date !== date), { date, closed, open, close, note }]

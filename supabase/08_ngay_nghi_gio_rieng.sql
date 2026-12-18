@@ -33,6 +33,21 @@ language sql stable security definer set search_path = public as $$
   select coalesce((select (extract(hour from close) * 60 + extract(minute from close))::int from special_days where day = d and not closed), app__close_min())
 $$;
 
+-- Quán có mở lúc khách hẹn không: ngày nghỉ, hoặc giờ hẹn trước giờ mở / từ giờ đóng của ngày → không.
+-- Lượt nhả lúc quán đóng KHÔNG tính là khách không đến (không phải khách bỏ hẹn — quán nghỉ / đổi giờ sau khi khách đặt)
+create or replace function public.app__open_at(d date, sm int) returns boolean
+language sql stable security definer set search_path = public as $$
+  select not app__day_closed(d) and sm >= app__open_min(d) and sm < app__close_min(d)
+$$;
+
+-- Số lần khách không đến (bản tệp 07 + bỏ lượt nhả lúc quán đóng). Đếm theo phiếu; lượt không có phiếu tính riêng từng lượt.
+create or replace function public.app__no_shows(p_cid text) returns int
+language sql stable security definer set search_path = public as $$
+  select count(distinct coalesce(v.booking_id, v.id))::int from visits v
+  where v.customer_id = p_cid and v.status = 'vang' and app__open_at(v.biz_date, coalesce(v.start_min, app__open_min(v.biz_date)))
+    and not (v.booking_id is not null and exists (select 1 from visits y where y.booking_id = v.booking_id and y.status in ('ngoi', 've')))
+$$;
+
 -- Danh sách ngày riêng (p_from null = mọi ngày: báo cáo xem lại tháng cũ vẫn cần biết ngày nghỉ đã qua)
 create or replace function public.app__special_days_json(p_from date) returns jsonb
 language sql stable security definer set search_path = public as $$
@@ -259,20 +274,24 @@ end $$;
 -- Trả { days: các ngày từ hôm nay, affected: lượt đặt của ngày đó nằm ngoài giờ mới } — không tự huỷ, không tự đổi lượt nào.
 create or replace function public.app_special_day_save(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare u staff; d date := (p ->> 'date')::date; cl boolean := coalesce((p ->> 'closed')::boolean, false);
+declare u staff; d date; cl boolean;
   o time; c time; nt text := trim(regexp_replace(coalesce(p ->> 'note', ''), '\s+', ' ', 'g'));
   today date := (now() at time zone 'Asia/Ho_Chi_Minh')::date;
+  hh constant text := '^([01][0-9]|2[0-3]):(00|30)$';   -- giờ trong ngày (00:00–23:30), tròn giờ hoặc rưỡi
 begin
-  u := app__need('chu');
+  u := app__need('chu');                 -- kiểm quyền TRƯỚC khi đọc dữ liệu gửi lên
+  perform pg_advisory_xact_lock(4242);   -- cùng khoá với khách tự đặt / đổi: lượt đặt cùng lúc không lọt khỏi danh sách gọi
+  begin d := nullif(p ->> 'date', '')::date; exception when others then d := null; end;
   if d is null then raise exception 'LOI: Chọn ngày'; end if;
   if d < today then raise exception 'LOI: Ngày đã qua'; end if;
+  cl := coalesce((p ->> 'closed')::boolean, false);
   if length(nt) > 100 then raise exception 'LOI: Ghi chú dài quá (tối đa 100 chữ)'; end if;
   if not cl then
     if coalesce(p ->> 'open', '') = '' or coalesce(p ->> 'close', '') = '' then raise exception 'LOI: Chọn giờ mở và giờ đóng cửa'; end if;
-    o := (p ->> 'open')::time; c := (p ->> 'close')::time;
-    if extract(minute from o) not in (0, 30) or extract(minute from c) not in (0, 30) or extract(second from o) <> 0 or extract(second from c) <> 0 then
+    if (p ->> 'open') !~ hh or (p ->> 'close') !~ hh then
       raise exception 'LOI: Giờ mở / đóng cửa phải tròn giờ hoặc rưỡi (vd 08:00, 08:30)';
     end if;
+    o := (p ->> 'open')::time; c := (p ->> 'close')::time;
     if c <= o then raise exception 'LOI: Giờ đóng cửa phải sau giờ mở cửa'; end if;
   end if;
   insert into special_days (day, closed, open, close, note, updated_by, updated_at)
@@ -287,6 +306,7 @@ language plpgsql security definer set search_path = public as $$
 declare today date := (now() at time zone 'Asia/Ho_Chi_Minh')::date;
 begin
   perform app__need('chu');
+  perform pg_advisory_xact_lock(4242);   -- cùng khoá với khách tự đặt / đổi
   if p_day is null then raise exception 'LOI: Chọn ngày'; end if;
   if p_day < today then raise exception 'LOI: Ngày đã qua'; end if;
   delete from special_days where day = p_day;   -- không có thì thôi (bấm đúp không báo lỗi)
@@ -295,7 +315,8 @@ end $$;
 
 -- ===== Quyền: hàm nội bộ app__ không ai gọi từ web; hàm Chủ chỉ cho người đã đăng nhập; hàm trang khách vẫn cho anon =====
 revoke all on function public.app__day_closed(date), public.app__open_min(date), public.app__close_min(date),
-  public.app__special_days_json(date), public.app__special_affected(date) from public, anon, authenticated;
+  public.app__special_days_json(date), public.app__special_affected(date), public.app__open_at(date, int), public.app__no_shows(text)
+  from public, anon, authenticated;
 revoke all on function public.app_special_day_save(jsonb), public.app_special_day_delete(date) from public, anon;
 grant execute on function public.app_special_day_save(jsonb), public.app_special_day_delete(date) to authenticated;
 revoke all on function public.app__settings_json(), public.app__clip_dur(), public.app__check_booking(jsonb, text[], boolean),

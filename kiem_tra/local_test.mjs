@@ -335,4 +335,21 @@ await t('ngày giờ riêng: khách đặt ngoài giờ bị báo, trong giờ g
   eq([a, b, c, x.booking.holdTo], ['LOI: Giờ này quán không nhận đặt online', 'LOI: Giờ này quán không nhận đặt online', '20:00', '20:00']);
 });
 
+await t('noShows bỏ lượt nhả do quán đóng (ngày nghỉ / hẹn ngoài giờ riêng), hẹn trong giờ vẫn tính', async () => {
+  const s = await fresh('u_chu'), D1 = '2026-11-20', D6 = '2026-11-25';
+  const one = (o) => s.createBooking(B({ durMin: 120, people: 1, ...o }));
+  const a = await one({ name: 'Nghỉ', phone: '0900000808', date: D6, startMin: 600, boxIds: ['b8'] });
+  const b = await one({ name: 'Sớm', phone: '0900000809', date: D1, startMin: 600, boxIds: ['b9'] });
+  const c = await one({ name: 'Trong', phone: '0900000810', date: D1, startMin: 780, boxIds: ['b10'] });
+  await s.saveSpecialDay({ date: D6, closed: true, note: '' });
+  await s.saveSpecialDay({ date: D1, closed: false, open: '12:00', close: '20:00', note: '' });
+  for (const r of [a, b, c]) await s.noShow(r.visits[0].id);
+  const cs = (await s.snapshot(D1)).customers, n = (r) => cs.find((x) => x.id === r.booking.customerId).noShows;
+  eq([n(a), n(b), n(c), (await s.customersLists()).vang.map((x) => x.customer.name)], [0, 0, 1, ['Trong']]);
+});
+await t('saveSpecialDay: giờ ngoài 00:00–23:30 (24:00, 99:30) → LOI', async () => {
+  const s = await fresh('u_chu'), g = (close) => code(() => s.saveSpecialDay({ date: '2026-11-21', closed: false, open: '12:00', close, note: '' }));
+  eq([await g('24:00'), await g('99:30')], ['LOI', 'LOI']);
+});
+
 done();

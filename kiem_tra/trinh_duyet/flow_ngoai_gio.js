@@ -23,6 +23,21 @@ export default async function (h) {
   h.check(h.has('Giờ riêng ngày này: 12:00 – 20:00'), 'vẫn có dòng giờ riêng');
   h.noOverflow('(Bảng box nới trục)'); h.strange();
 
+  // 1b. Bấm chỗ trống ở phần trục nới (21:30, ngoài giờ mở riêng): báo Ngoài giờ mở ngày này, không mở phiếu giờ sai;
+  //     bấm trong giờ mở (15:00) vẫn mở phiếu đúng giờ
+  const closePhieu = async () => { if (h.$('#f-phieu')) { h.$('#f-phieu').closest('.sheet').querySelector('[data-act="close"]').click(); await h.waitFor(() => !h.$('#f-phieu')); } };
+  const lane = h.$('#tl .lane[data-box="b1"]'), lr = lane.getBoundingClientRect();
+  const tap = (m) => lane.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: lr.left + (m - 600) / (1380 - 600) * lr.width, clientY: lr.top + lr.height / 2 }));
+  tap(1295);
+  const ngoai = await h.waitFor(() => h.has('Ngoài giờ mở ngày này'));
+  h.check(!!ngoai && !h.$('#f-phieu'), 'bấm 21:30 (ngoài giờ mở riêng): báo Ngoài giờ mở ngày này, không mở phiếu');
+  await closePhieu();
+  tap(905);
+  await h.waitFor('#f-phieu');
+  const st = h.$('#f-phieu select[name="start"]')?.value;
+  h.check(st === '900', 'bấm 15:00 (trong giờ mở): mở phiếu đúng 15:00 (' + st + ')');
+  await closePhieu();
+
   // 2. Sửa phiếu lượt 10:00: ô giờ giữ 10:00, báo lỗi giờ, khoá Lưu; lượt không đổi
   if (h.$(`#tl .bar[data-visit="${sang.id}"]`)) {
     await h.click(`#tl .bar[data-visit="${sang.id}"]`);
@@ -52,4 +67,16 @@ export default async function (h) {
   h.check(!!h.$(`.grid-view [data-booking="${sang.bookingId}"]`) && !!h.$(`.grid-view [data-booking="${toi.bookingId}"]`), 'Lịch: lưới thấy đủ 2 lượt');
   h.check(h.$('.grid-view .tcell')?.textContent.trim() === '10:00', 'Lịch: hàng giờ đầu 10:00 (' + h.$('.grid-view .tcell')?.textContent.trim() + ')');
   h.noOverflow('(Lịch nới hàng)'); h.strange();
+
+  // 5. Hôm nay đóng sớm 14:00, bây giờ 15:05: khách vãng lai vào sau giờ đóng vẫn hiện trên Bảng box.
+  //    Huỷ lượt đặt mẫu còn lại của hôm nay; lượt mẫu 14:00 đã tự nhả nới trục tới 15:00 → khách vào 15:05 nằm ngoài phần đã nới
+  const clock = await import('/js/clock.js'), time = await import('/js/time.js');
+  for (const v of (await store.visitsRange('2026-11-19', '2026-11-19')).filter((x) => x.status === 'dat' && x.bookingId)) await store.cancelBooking(v.bookingId);
+  await asChu(() => store.saveSpecialDay({ date: '2026-11-19', closed: false, open: '08:00', close: '14:00', note: '' }));
+  clock.set(time.atMs('2026-11-19', 905));
+  const w = await store.walkIn({ boxId: 'b11', people: 1, name: 'Khách muộn', phone: '' });
+  await h.go('#/bang');
+  await h.waitFor('#tl .lane');
+  h.check(!!(await h.waitFor(() => h.$(`#tl .bar[data-visit="${w.id}"]`))), 'hôm nay đóng 14:00: khách vào 15:05 vẫn hiện trên Bảng box');
+  h.noOverflow('(hôm nay đóng sớm)'); h.strange();
 }

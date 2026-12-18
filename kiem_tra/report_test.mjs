@@ -126,4 +126,12 @@ await t('bảng cao điểm: có ngày 06:00–23:30 vẫn giữ cột giờ chu
   eq([r.cols[0], r.cols[r.cols.length - 1], r.cols.length], [480, 1350, 30]);
 });
 
+await t('dailyCounts / totals: lượt nhả do quán đóng (ngày nghỉ, hẹn ngoài giờ riêng) không tính Không đến', () => {
+  const SD = { ...S, specialDays: [{ date: '2026-11-18', closed: true, open: null, close: null, note: '' }, { date: '2026-11-19', closed: false, open: '12:00', close: '20:00', note: '' }] };
+  const vg = (id, date, startMin) => ({ id, bookingId: 'k' + id, boxId: 'b2', status: 'vang', date, startMin, durMin: 120, log: [{ action: 'Tự nhả: quá 15 phút chưa đến' }] });
+  const W = [vg('n1', '2026-11-18', 600), vg('n2', '2026-11-19', 600), vg('n3', '2026-11-19', 780)];
+  const d = dailyCounts(W, '2026-11-18', '2026-11-19', SD), tt = totals(W, '2026-11-18', '2026-11-19', SD);
+  eq([d.map((x) => x.khongDen), tt.khongDen, tt.tuNha, totals(W, '2026-11-18', '2026-11-19').khongDen], [[0, 1], 1, 1, 3]);
+});
+
 done();
