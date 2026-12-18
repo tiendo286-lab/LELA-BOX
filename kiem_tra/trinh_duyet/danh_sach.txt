@@ -33,3 +33,9 @@ flow_cai_dat_box chu -
 flow_cai_dat_box chu phone
 flow_quen_mk - - 2026-11-19T14:32 #/bang store=supabase
 flow_quen_mk - phone 2026-11-19T14:32 #/bang store=supabase
+flow_mang nv - 2026-11-19T14:32 #/khach
+flow_mang nv phone 2026-11-19T14:32 #/khach
+flow_mang_vao - - 2026-11-19T14:32 #/bang store=supabase&hong=js/store/supabase.js
+flow_mang_vao - phone 2026-11-19T14:32 #/bang store=supabase&hong=js/store/supabase.js
+flow_mang_vao - - 2026-11-19T14:32 #/bang hong=js/ui.js
+flow_mang_vao - phone 2026-11-19T14:32 #/bang hong=js/ui.js

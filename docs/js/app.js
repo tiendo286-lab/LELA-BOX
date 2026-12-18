@@ -29,11 +29,29 @@ function parseHash() {
 }
 const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
 
+// Mất mạng một nhịp lúc mở trang (anh Tiến gặp 18/12/2026 21:48 ở Bảng box: "Failed to fetch dynamically imported module"):
+// báo chữ dễ hiểu + tự tải lại khi mạng thông — phần chạy nằm ở index.html (window.lelaMatMang), dùng chung với
+// trường hợp chính tệp này tải hỏng. Lỗi không do mạng (lỗi máy chủ, lỗi mã) vẫn hiện như cũ.
+const NET_ERR = /dynamically imported module|module script failed|failed to fetch|networkerror|load failed/i;
+const isNetErr = (e) => NET_ERR.test(String((e && e.message) || e || ''));
+const mm = () => window.lelaMatMang;   // index.html cũ còn trong bộ nhớ đệm (≤10 phút sau khi lên bản) thì chưa có
+function showNetErr(el, e) {
+  console.warn('Mạng chập chờn, chưa tải được trang:', e);
+  if (mm()) mm().bao(el);
+  else el.innerHTML = str(html`<p class="err">Mạng chập chờn nên chưa mở được trang. Kiểm tra wifi rồi tải lại trang.</p>`);
+}
+
 async function start() {
-  store = await makeStore();
-  const role = new URLSearchParams(location.search).get('role');
-  if (role && TEST_USER[role] && store.kind === 'local') await store.login(TEST_USER[role]);
-  me = await store.me();
+  try {
+    store = await makeStore();
+    const role = new URLSearchParams(location.search).get('role');
+    if (role && TEST_USER[role] && store.kind === 'local') await store.login(TEST_USER[role]);
+    me = await store.me();
+  } catch (e) {
+    store = null;
+    if (isNetErr(e)) return showNetErr(root, e);
+    throw e;
+  }
   window.__lela = { store, restart, ready: true };
   render();
 }
@@ -137,20 +155,27 @@ async function showLogin() {
 function clockText() { return fmtMin(fromMs(clock.now()).min); }
 
 async function render() {
+  if (!store) return;   // web chưa khởi động xong (đang báo mất mạng)
+  mm()?.huy();   // đang chờ mạng để tự tải lại mà đã sang trang khác → thôi
   if (cleanup) { try { cleanup(); } catch { /* bỏ qua */ } cleanup = null; }
   closeSheets();
   if (takeRecovery()) return;
   // Trang khách tự đặt: không cần đăng nhập, không có thanh / tab nhân viên
   if ((location.hash || '').split('?')[0] === '#/dat') {
-    try { const m = await import('./pages/dat.js'); cleanup = (await m.mount(root, store)) || null; }
-    catch (e) { root.innerHTML = str(html`<p class="err">Không mở được trang: ${e.message}</p>`); console.error(e); }
+    try { const m = await import('./pages/dat.js'); cleanup = (await m.mount(root, store)) || null; mm()?.ok(); }
+    catch (e) {
+      if (isNetErr(e)) return showNetErr(root, e);
+      root.innerHTML = str(html`<p class="err">Không mở được trang: ${e.message}</p>`); console.error(e);
+    }
     return;
   }
-  if (!me) return showLogin();
+  if (!me) { mm()?.ok(); return showLogin(); }
   let { path, params } = parseHash();
   const allowed = (p) => (!p.roles || p.roles.includes(me.role)) && (!p.ban || FEATURES.ban);
   if (!allowed(PAGES[path])) { location.replace('#/bang'); path = '#/bang'; }
-  const settings = await store.getSettings();
+  let settings;
+  try { settings = await store.getSettings(); }
+  catch (e) { if (isNetErr(e)) return showNetErr(root, e); throw e; }
   root.innerHTML = str(html`
     <header class="topbar"><span class="brand">Lela Box</span><span class="clock" id="clock">${clockText()}</span>
       <span class="who">${me.name}</span><button type="button" id="logout">Đăng xuất</button></header>
@@ -165,8 +190,10 @@ async function render() {
   try {
     const mod = await PAGES[path].load();
     cleanup = (await mod.default(page, ctx)) || null;
+    mm()?.ok();   // mở được trang → lần mất mạng sau lại được tự tải lại ngay
     await pollReminders();
   } catch (e) {
+    if (isNetErr(e)) return showNetErr(page, e);
     page.innerHTML = str(html`<p class="err">Không mở được trang: ${e.message}</p>`);
     console.error(e);
   }

@@ -14,5 +14,42 @@
 <body>
 <div id="app"><p class="loading">Đang tải…</p></div>
 <script type="module" src="js/app.js"></script>
+<script>
+// Mất mạng một nhịp lúc mở trang (anh Tiến gặp 18/12/2026 21:48 ở Bảng box): trình duyệt chỉ báo chữ tiếng Anh
+// ("Failed to fetch dynamically imported module") hoặc đứng mãi ở "Đang tải…"; Safari còn nhớ lần tải hỏng tới khi tải lại cả trang.
+// Nay: báo chữ dễ hiểu + nút Tải lại trang; mạng thông lại (tải được version.json) thì tự tải lại cả trang.
+// Tự tải lại mà vẫn hỏng (chưa mở được trang nào) thì chờ đủ 1 phút mới tự tải lại lần nữa — không tải lại liên tục.
+// Viết ở đây (không trong js/) để chạy được cả khi chính js/app.js hoặc tệp nó cần tải hỏng; app.js gọi window.lelaMatMang.
+(function () {
+  var KEY = 'lela_tu_tai_lai', timer = null, gen = 0;
+  function huy() { gen++; clearTimeout(timer); timer = null; }
+  function ok() { try { sessionStorage.removeItem(KEY); } catch (e) { /* bỏ qua */ } }
+  function cho(g) {   // hỏi máy chủ web: mạng thông chưa? thông → tự tải lại trang; chưa → 5 giây hỏi lại
+    var ac = new AbortController(), t = setTimeout(function () { ac.abort(); }, 8000);
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store', signal: ac.signal }).then(function (r) {
+      clearTimeout(t);
+      if (!r.ok) throw new Error('chưa thông');
+      if (g !== gen) return;   // đã sang trang khác trong lúc chờ
+      try { sessionStorage.setItem(KEY, String(Date.now())); } catch (e) { /* bỏ qua */ }
+      location.reload();
+    }).catch(function () { clearTimeout(t); if (g === gen) timer = setTimeout(function () { cho(g); }, 5000); });
+  }
+  function bao(el) {
+    var wait = 0;
+    try { wait = Math.max(2000, Number(sessionStorage.getItem(KEY) || 0) + 60000 - Date.now()); } catch (e) { wait = 0; }
+    el.innerHTML = '<div class="net-err card"><b>Mạng chập chờn nên chưa mở được trang</b><p class="muted">'
+      + (wait ? 'Mạng thông lại là trang tự mở. Đợi lâu quá thì kiểm tra wifi rồi bấm Tải lại trang.' : 'Kiểm tra wifi rồi bấm Tải lại trang.')
+      + '</p><button type="button" class="primary" data-reload>Tải lại trang</button></div>';
+    el.querySelector('[data-reload]').onclick = function () { location.reload(); };
+    huy();
+    var g = gen;
+    if (wait) timer = setTimeout(function () { cho(g); }, wait);
+  }
+  window.addEventListener('online', function () { if (timer) { clearTimeout(timer); timer = null; cho(gen); } });
+  window.lelaMatMang = { bao: bao, huy: huy, ok: ok };
+  var s = document.querySelector('script[src="js/app.js"]');
+  if (s) s.addEventListener('error', function () { bao(document.getElementById('app')); });
+})();
+</script>
 </body>
 </html>

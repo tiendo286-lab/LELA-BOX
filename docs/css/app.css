@@ -397,3 +397,7 @@ h2, h3, nav.tabs a, .pill, .st-badge { letter-spacing: .02em; }
 }
 .bar-side { overflow: hidden; box-sizing: border-box; }
 @media (max-width: 600px) { .bb-walk .bw-box { display: none; } }
+/* Mất mạng một nhịp lúc mở trang: khung báo + nút Tải lại trang (app.js showNetErr) */
+.net-err { margin: 32px max(16px, calc(50% - 220px)); text-align: center; }
+.net-err b { display: block; font-size: 17px; margin-bottom: 8px; color: var(--over-ink); }
+.net-err p { margin: 0 0 14px; }
