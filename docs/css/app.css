@@ -171,6 +171,14 @@ details.log ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: va
 /* Khách + Báo cáo */
 #q-khach { margin-bottom: 10px; }
 .kcard { padding: 4px 6px; }
+/* Trang Khách: 3 danh sách có sẵn khi ô tìm trống (đợt 2) */
+.k-tabs { margin: 12px 0 8px; }
+.k-empty { margin: 8px 4px; color: var(--muted); }
+.k-vang { color: var(--over-ink); font-weight: 700; }
+@media (max-width: 600px) {
+  .k-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; border-radius: 14px; }
+  .k-tabs button { padding: 4px 6px; border-radius: 11px; line-height: 1.2; white-space: normal; }
+}
 .k-head { display: block; width: 100%; text-align: left; padding: 8px; }
 .k-body { padding: 0 8px 8px; }
 .kvis-list { list-style: none; margin: 8px 0 0; padding: 0; font-size: 14px; }
