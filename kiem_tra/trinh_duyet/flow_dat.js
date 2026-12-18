@@ -42,6 +42,7 @@ export default async function (h) {
 
   // ② Số mới → đặt lượt mới
   h.check(h.has('Số này chưa có lượt đặt nào'), 'số mới → màn đặt mới');
+  h.check(!h.has('Giữ box 3 giờ') && !h.has('quán đóng cửa') && !h.has('tự nhả cho khách khác'), 'màn chọn giờ bỏ 2 dòng "Giữ box 3 giờ… quán đóng cửa" + "Đến muộn quá 15 phút… tự nhả" (anh Tiến 18/12)');
   h.check(h.$('[data-doi-so]')?.textContent.includes('0987 654 321'), 'thanh trên hiện số đã nhập + nút Đổi');
   h.check(h.$$('[data-day]').length === 7, 'có 7 ngày');
   h.check(h.$('[data-day="2026-11-19"]')?.textContent.includes('Hôm nay'), 'ngày đầu là Hôm nay');

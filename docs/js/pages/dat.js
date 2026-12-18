@@ -168,7 +168,6 @@ export async function mount(outer, store) {
           ${times.length
             ? html`<div class="dat-row dat-times">${times.map((m) => html`<button type="button" class="dat-time ${m === S.slot ? 'on' : ''}" data-slot="${m}">${fmtMin(m)}</button>`)}</div>`
             : html`<div class="dat-empty">Buổi này đã qua giờ đặt, chọn buổi khác.</div>`}
-          <div class="dat-hint">Giữ box 3 giờ từ giờ đến · quán đóng cửa ${S.info.close}</div>
         </section>
       </div>
       <div class="dat-card">
@@ -202,7 +201,6 @@ export async function mount(outer, store) {
           <label class="dat-field">Tên<input id="dat-ten" autocomplete="name" placeholder="Ví dụ: Minh Anh" maxlength="60" value="${S.name}"></label>
           <label class="dat-field">Ghi chú (không bắt buộc)<textarea id="dat-ghi" rows="2" maxlength="200" placeholder="Ví dụ: đi 2 người, cần ổ cắm, đến muộn 10 phút">${S.note}</textarea></label>
         </section></div>
-        <p class="dat-foot">Đến muộn quá 15 phút box sẽ tự nhả cho khách khác.</p>
       </div>
       <div id="dat-bar" class="dat-bar">${barHtml()}</div>`;
   }

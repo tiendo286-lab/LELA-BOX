@@ -27,6 +27,7 @@ export default async function (h) {
   // ④ Đổi giờ
   await h.click('[data-doi]');
   await h.waitFor(() => h.has('Đổi lượt đặt'));
+  h.check(!h.has('Giữ box 3 giờ') && !h.has('quán đóng cửa'), 'màn đổi lượt cũng bỏ dòng "Giữ box 3 giờ… quán đóng cửa" (anh Tiến 18/12)');
   h.check(h.has('Đang giữ: Ngày mai 20/11 · 10:00 · Tầng 1 · box thường'), 'nhắc lượt đang giữ');
   h.check(h.$('[data-day="2026-11-20"]')?.classList.contains('on') && h.$('[data-slot="600"]')?.classList.contains('on') && h.$('[data-kind="1-n"]')?.classList.contains('on'),
     'chọn sẵn ngày, giờ, loại box đang giữ');
