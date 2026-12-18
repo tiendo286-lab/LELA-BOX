@@ -1,7 +1,7 @@
 // Bảng box theo giờ (máy quầy): mỗi box một dòng, trục giờ mở → đóng cửa, thanh màu theo lượt.
 // Bấm thanh → khung lượt; bấm chỗ trống → khách vãng lai (giờ hiện tại) hoặc ghi phiếu sẵn box + giờ.
 import { html, str, $, on, openSheet, toast, showError } from '../ui.js';
-import { fmtMin, fmtDur, fromMs, addDays, fmtDay } from '../time.js';
+import { fmtMin, fmtDur, fromMs, addDays, fmtDay, atMs } from '../time.js';
 import { fmtPhone } from '../board.js';
 import { checkCheckIn, clashes, holdRange, suggestWalkIn } from '../rules.js';
 import { bars, axis } from '../timeline.js';
@@ -15,6 +15,13 @@ import { FEATURES } from '../features.js';
 const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const LEGEND = [['sit', 'Đang ngồi'], ['left', 'Còn trong 3 giờ miễn phí'], ['warn', 'Sắp hết 3 giờ'], ['over', 'Quá giờ'], ['book', 'Đã đặt (giữ box)'], ['late', 'Đặt mà chưa đến / không đến'], ['done', 'Đã về'], ['free', 'Trống: bấm để cho khách vào / ghi phiếu']];
 const HELP = 'Khách không đặt trước: bấm Khách vào rồi chọn box. Bấm vào thanh để xem / cho khách vào, về; bấm chỗ trống để ghi phiếu. Bảng tự cập nhật mỗi 30 giây.';
+const PAST_HELP = 'Ngày đã qua: chỉ xem. Bấm vào thanh để xem lượt khách.';
+const LIST_HELP = 'Bấm vào dòng để xem lượt đặt, bấm số điện thoại để gọi khách.';
+// Xem Bảng giờ hay Danh sách khách sắp đến (máy nhớ lựa chọn; không lưu được thì nhớ trong phiên)
+const VIEW_KEY = 'lelabox.bangView';
+let memView = 'grid';
+function readView() { try { const v = localStorage.getItem(VIEW_KEY); return v === 'list' || v === 'grid' ? v : memView; } catch { return memView; } }
+function saveView(v) { memView = v; try { localStorage.setItem(VIEW_KEY, v); } catch { /* chỉ nhớ trong phiên */ } }
 const dm = (iso) => `${Number(iso.slice(8, 10))}/${Number(iso.slice(5, 7))}`;
 const dowOf = (iso) => DOW[new Date(iso + 'T00:00:00Z').getUTCDay()];
 
@@ -24,12 +31,15 @@ export default async function render(root, ctx) {
   let date = ctx.params.get('date') || today();
   let snap = null, live0 = null;   // snap: ngày đang xem; live0: hôm nay (gợi ý khách vãng lai)
   let full = false, curAx = null, cnt = {}, scrolled = '';   // full: xem cả ngày (mặc định Hôm nay thu gọn giờ đã qua); cnt: số lượt đặt mỗi ngày
+  let view = readView();   // 'grid' Bảng giờ | 'list' Danh sách khách sắp đến
 
   root.innerHTML = str(html`<div class="bb">
     <div class="bb-top"><h2 class="bb-sum" id="bb-sum"></h2><div class="bb-days" id="bb-days"></div>
       <div class="bb-acts"><button type="button" id="btn-walk" class="bb-walk"></button><button type="button" id="btn-new" class="primary">+ Ghi phiếu</button></div></div>
+    <div class="bb-view"><span class="seg2" id="bb-view"><button type="button" data-view="grid">Bảng giờ</button><button type="button" data-view="list">Danh sách</button></span></div>
     <div class="bb-card"><div class="bb-range" id="bb-range" hidden></div><div class="grid-scroll"><div class="tl" id="tl"></div></div>
       <div class="bb-legend">${LEGEND.map(([k, t]) => html`<span><i class="sw k-${k}"></i>${t}</span>`)}<span class="lg-today"><i class="sw sw-now"></i>Bây giờ</span></div></div>
+    <div class="bb-list" id="bb-list" hidden></div>
     <p class="muted small" id="bb-help">${HELP}</p></div>`);
 
   const cust = (id) => snap.customers.find((c) => c.id === id) || (live0 && live0.customers.find((c) => c.id === id));
@@ -137,6 +147,39 @@ export default async function render(root, ctx) {
     });
   }
 
+  // Danh sách khách sắp đến: lượt đã đặt, khách chưa đến của ngày đang xem; theo giờ hẹn rồi thứ tự box
+  function waiting() {
+    const pos = (id) => snap.boxes.findIndex((b) => b.id === id);
+    return snap.visits.filter((v) => v.date === date && v.status === 'dat').sort((a, b) => a.startMin - b.startMin || pos(a.boxId) - pos(b.boxId));
+  }
+
+  // Hôm nay: in đậm lượt trong 1 giờ tới, ghi "trễ N phút" khi đã quá giờ hẹn, có nút Khách vào / Không đến. Ngày khác: chỉ xem và gọi.
+  function drawList() {
+    const list = waiting(), isToday = date === today(), now = ctx.now();
+    $('#bb-list', root).innerHTML = str(list.length ? html`${list.map((v) => {
+      const c = cust(v.customerId), start = atMs(v.date, v.startMin);
+      const late = isToday && now > start, soon = isToday && start >= now && start - now <= 60 * 60000;
+      return html`<div class="up-row ${soon ? 'soon' : ''} ${late ? 'late' : ''}" data-visit="${v.id}">
+        <div class="up-time"><b>${fmtMin(v.startMin)}</b>${late ? html`<small>trễ ${Math.max(1, Math.floor((now - start) / 60000))} phút</small>` : ''}</div>
+        <div class="up-main"><div class="up-who"><b>${who(v)}</b>${c && c.phone ? html` · <a href="tel:${c.phone}">${fmtPhone(c.phone)}</a>` : ''}</div>
+          <div class="up-meta">${boxOf(v.boxId).name} · ${v.people} người · ${chanOf(v)}</div>
+          ${noteOf(v) ? html`<p class="bk-note">${noteOf(v)}</p>` : ''}</div>
+        ${isToday ? html`<div class="up-acts"><button type="button" class="primary" data-up-in="${v.id}">Khách vào</button><button type="button" data-up-noshow="${v.id}">Không đến</button></div>` : ''}
+      </div>`;
+    })}` : html`<p class="up-empty">Không có lượt đặt nào đang chờ khách đến.</p>`);
+  }
+
+  // Vẽ Bảng giờ hoặc Danh sách (phần kia ẩn; Bảng giờ chỉ vẽ khi đang hiện để đo đúng chiều rộng)
+  function drawView() {
+    const isList = view === 'list';
+    $('.bb-card', root).hidden = isList;
+    $('#bb-list', root).hidden = !isList;
+    root.querySelectorAll('#bb-view [data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
+    $('#bb-view [data-view="list"]', root).textContent = `Danh sách (${waiting().length})`;
+    $('#bb-help', root).textContent = isList ? LIST_HELP : date < today() ? PAST_HELP : HELP;
+    if (isList) drawList(); else drawGrid();
+  }
+
   function drawTop() {
     const act = live0.boxes.filter((b) => b.active !== false);
     const busy = act.filter((b) => live0.visits.some((v) => v.boxId === b.id && v.status === 'ngoi')).length;
@@ -145,9 +188,7 @@ export default async function render(root, ctx) {
       ? `${busy} box có khách · ${act.length - busy} trống`
       : date < t ? `${fmtDay(date)}: ${n('ve')} lượt đã về · ${n('vang')} không đến`
         : `${fmtDay(date)}: ${n('dat')} lượt đặt`;
-    const past = date < t;
     root.querySelectorAll('.bb-legend .lg-today').forEach((e) => { e.hidden = date !== t; });
-    $('#bb-help', root).textContent = past ? 'Ngày đã qua: chỉ xem. Bấm vào thanh để xem lượt khách.' : HELP;
     const sg = suggestWalkIn(cctx()), btn = $('#btn-walk', root);
     btn.disabled = !sg;
     btn.dataset.box = sg ? sg.boxId : '';
@@ -161,7 +202,7 @@ export default async function render(root, ctx) {
     snap = date === t ? live0 : await store.snapshot(date);
     cnt = {};
     try { (await store.visitsRange(t, addDays(t, 6))).forEach((v) => { if (v.status === 'dat') cnt[v.date] = (cnt[v.date] || 0) + 1; }); } catch { /* không có số đếm vẫn vẽ bảng */ }
-    drawDays(); drawTop(); drawGrid();
+    drawDays(); drawTop(); drawView();
     if (ctx.refreshReminders) ctx.refreshReminders();
   }
 
@@ -282,6 +323,14 @@ export default async function render(root, ctx) {
     if (v.status === 'ngoi') sheetSitting(v); else if (v.status === 'dat') sheetBooked(v); else sheetPast(v);
   }
 
+  // Danh sách: Không đến hỏi lại bằng khung (bảng tự cập nhật 30 giây dừng khi có khung, không xoá mất câu hỏi)
+  function askNoShow(v) {
+    const b = boxOf(v.boxId);
+    const sh = openSheet(`${b.name} — ${who(v)} đặt ${fmtMin(v.startMin)}`, html`<p>Nhả box, ghi là khách không đến?</p>
+      <div class="actions"><button class="primary" data-act="noshow-ok">Không đến</button><button data-act="close">Thôi</button></div>`);
+    on(sh.el, 'click', '[data-act="noshow-ok"]', async () => { sh.close(); await act(() => store.noShow(v.id), `${b.name}: đã nhả box`); });
+  }
+
   // Bấm chỗ trống: phút theo vị trí bấm
   async function laneClick(e, laneEl) {
     if (e.target.closest('.bar, .bar-side')) return;
@@ -305,6 +354,10 @@ export default async function render(root, ctx) {
   on(root, 'click', '#btn-new', async () => { if (await openBooking(ctx, { date: date < today() ? today() : date })) await draw(); });
   on(root, 'click', '.bar[data-visit], .bar-side[data-visit]', (e, b) => openVisit(b.dataset.visit));
   on(root, 'click', '[data-full]', (e, b) => { full = b.dataset.full === '1'; drawGrid(); });
+  on(root, 'click', '[data-view]', (e, b) => { const v = b.dataset.view === 'list' ? 'list' : 'grid'; if (v === view) return; view = v; saveView(v); drawView(); });
+  on(root, 'click', '.up-row', (e, r) => { if (!e.target.closest('a, button')) openVisit(r.dataset.visit); });
+  on(root, 'click', '[data-up-in]', async (e, b) => { const v = findVisit(b.dataset.upIn); if (v) await act(() => store.checkIn(v.id), `${boxOf(v.boxId).name}: khách đã vào`); });
+  on(root, 'click', '[data-up-noshow]', (e, b) => { const v = findVisit(b.dataset.upNoshow); if (v) askNoShow(v); });
   on(root, 'click', '.lane', laneClick);
 
   await draw();

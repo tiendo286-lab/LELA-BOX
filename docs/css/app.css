@@ -385,6 +385,27 @@ h2, h3, nav.tabs a, .pill, .st-badge { letter-spacing: .02em; }
 .seg2 { display: inline-flex; background: #f0f4f2; border-radius: 99px; padding: 3px; }
 .seg2 button { min-height: 34px; padding: 0 14px; border: 0; border-radius: 99px; background: transparent; color: var(--ink); font-size: 14px; letter-spacing: 0; }
 .seg2 button.on { background: var(--brand); color: var(--brand-ink); font-weight: 600; }
+/* Bảng box: nút chuyển Bảng giờ | Danh sách, danh sách khách sắp đến (đợt 1, 18/12/2026) */
+.bb-view { margin: 0 0 10px; }
+.bb-list { background: var(--card); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 8px; overflow: hidden; }
+.bb-list[hidden] { display: none; }
+.up-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--soft); cursor: pointer; }
+.up-row:first-child { border-top: 0; }
+.up-row:hover { background: #f7faf8; }
+.up-time b { font-size: 18px; font-weight: 600; }
+.up-time small { display: block; margin-top: 2px; color: var(--over-ink); font-size: 13px; font-weight: 600; }
+.up-who { overflow-wrap: anywhere; }
+.up-who b { font-weight: 600; }
+.up-meta { margin-top: 2px; color: var(--muted); font-size: 14px; }
+.up-row .bk-note { margin-top: 6px; }
+.up-acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.up-row.soon { background: #f1f8f4; box-shadow: inset 4px 0 0 var(--brand); }
+.up-row.soon .up-time b, .up-row.soon .up-who b { font-weight: 800; }
+.up-empty { margin: 0; padding: 18px 14px; color: var(--muted); }
+@media (max-width: 600px) {
+  .up-row { grid-template-columns: 52px minmax(0, 1fr); padding: 10px 12px; }
+  .up-acts { grid-column: 1 / -1; } .up-acts button { flex: 1; }
+}
 .bb-acts { order: 2; }
 .bb-days { order: 3; width: 100%; }
 .bb-days .day-n { flex-direction: column; justify-content: center; min-height: 48px; padding: 2px 12px; line-height: 1.2; }
