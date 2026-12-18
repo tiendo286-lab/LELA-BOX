@@ -41,8 +41,18 @@ export function summary(states) {
   };
 }
 
-const ORDER = ['khong_chuyen', 'tre', 'sap_luot', 'qua_gio', 'sap_het', 'tu_nha', 'tu_chuyen', 'online_dung', 'quen_ve', 'chua_goi'];
+const ORDER = ['khong_chuyen', 'tre', 'goi_xn', 'sap_luot', 'qua_gio', 'sap_het', 'tu_nha', 'tu_chuyen', 'online_dung', 'quen_ve', 'chua_goi'];
 const RECENT = 60 * MIN;   // việc web tự làm: nhắc trong 60 phút
+const CALL_BEFORE = 120 * MIN;   // khách từng không đến: nhắc gọi xác nhận từ 2 tiếng trước giờ hẹn
+
+// Nhật ký lượt ghi khi nhân viên bấm "Đã gọi xác nhận" (máy chủ: app_visit_called)
+export const CALLED = 'Đã gọi xác nhận';
+export function calledLog(v) { return ((v && v.log) || []).find((l) => l.action === CALLED) || null; }
+// Số lần khách của lượt đã không đến (snapshot.customers[i].noShows); khách lẻ / không rõ → 0
+export function noShowsOf(v, customers) {
+  const c = v && v.customerId ? (customers || []).find((x) => x.id === v.customerId) : null;
+  return (c && Number(c.noShows)) || 0;
+}
 
 // orderStats (không bắt buộc): {visitId: {have, need}} từ snapshot → nhắc box chưa gọi đủ món
 // auto (không bắt buộc): snapshot.auto = {ket: [visitId không chuyển được], onlinePaused}
@@ -76,6 +86,11 @@ export function reminders(visits, boxes, customers, now, s, orderStats = null, a
     if (v.status === 'dat' && v.date === today) {
       const late = Math.floor((now - atMs(v.date, v.startMin)) / MIN);
       if (late > s.lateMin) { const c = cu(v.customerId); add('tre', v, `${bn(v.boxId)}: ${c.name}${c.phone ? ` (${fmtPhone(c.phone)})` : ''} trễ ${late} phút`); }
+      const n = noShowsOf(v, customers);
+      if (n >= 1 && now >= atMs(v.date, v.startMin) - CALL_BEFORE && !calledLog(v)) {
+        const c = cu(v.customerId);
+        add('goi_xn', v, `${bn(v.boxId)} · ${fmtMin(v.startMin)}: ${c.name}${c.phone ? ` (${fmtPhone(c.phone)})` : ''} đã ${n} lần không đến, gọi xác nhận`);
+      }
     }
     if (v.status !== 'ngoi') continue;
     const e = elapsedOf(v, now);

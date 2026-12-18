@@ -3,6 +3,7 @@ import * as clock from '../clock.js';
 import { atMs, fromMs, addDays, fmtDur, fmtMin } from '../time.js';
 import { checkBooking, checkCheckIn, clashes, holdRange, extraHours, normPhone, STATUS_LABEL, holdMinutes, onlineSlots, availByKind, pickBox, autoActions, maskName } from '../rules.js';
 import { addSales, ensureSales, addSalesSample, orderStatsOf, SALES_DEFAULTS } from './local_ban.js';
+import { CALLED } from '../board.js';
 
 const KEY = 'lelabox.v1';
 const MIN = 60000;
@@ -61,10 +62,20 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
     const p = normPhone(phone);
     let c = p && st.customers.find((x) => normPhone(x.phone) === p);
     if (c) { c.name = String(name).trim() || c.name; if (tiktok) c.tiktok = tiktok; return c; }
-    c = { id: id(), name: String(name).trim(), phone: p, tiktok: tiktok || '' };
+    c = { id: id(), name: String(name).trim(), phone: p, tiktok: tiktok || '', createdAt: clock.now() };
     st.customers.push(c);
     return c;
   }
+  // Thẻ một khách (như app__customer_card): các lượt mới nhất trước, số lần đến, số lần không đến, box hay ngồi, ngày tạo
+  const visitAt = (v) => v.inAt || atMs(v.date, v.startMin || 0);
+  function card(c) {
+    const vs = st.visits.filter((v) => v.customerId === c.id).sort((a, b) => visitAt(b) - visitAt(a));
+    const count = {}; vs.filter((v) => v.status === 've' || v.status === 'ngoi').forEach((v) => { count[v.boxId] = (count[v.boxId] || 0) + 1; });
+    const top = Object.entries(count).sort((a, b) => b[1] - a[1])[0];
+    return copy({ customer: c, visits: vs, visitsCount: Object.values(count).reduce((a, x) => a + x, 0), noShows: vs.filter((v) => v.status === 'vang').length,
+      topBox: top ? (st.boxes.find((b) => b.id === top[0]) || {}).name : null, createdAt: c.createdAt ?? null });
+  }
+  const noShowsOfC = (cid) => st.visits.filter((v) => v.customerId === cid && v.status === 'vang').length;
   function splitPeople(people, n) {
     const out = []; let left = Math.max(1, Number(people) || 1);
     for (let i = 0; i < n; i++) { const k = i === n - 1 ? Math.max(1, left) : Math.min(st.settings.perBox, Math.max(1, left - (n - 1 - i))); out.push(k); left -= k; }
@@ -271,7 +282,7 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
     async snapshot(date) {
       runTick();
       return copy({
-        settings: st.settings, boxes: [...st.boxes].sort((a, b) => a.sort - b.sort), customers: st.customers, bookings: st.bookings,
+        settings: st.settings, boxes: [...st.boxes].sort((a, b) => a.sort - b.sort), customers: st.customers.map((c) => ({ ...c, noShows: noShowsOfC(c.id) })), bookings: st.bookings,
         visits: st.visits.filter((v) => v.date === date || v.status === 'ngoi'),
         orderStats: orderStatsOf(st),
         auto: { ket: (st.lastAuto && st.lastAuto.ket) || [], onlinePaused: onlinePaused() },
@@ -351,6 +362,18 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       save(); return res;
     },
 
+    // Nhân viên đã gọi xác nhận khách từng không đến: ghi nhật ký một lần (bấm lại không ghi thêm)
+    async visitCalled(visitId) {
+      needMe();
+      const v = visit(visitId);
+      if (v.status !== 'dat') err('LOI', 'Lượt này không ở trạng thái Đã đặt');
+      if (!(v.log || []).some((l) => l.action === CALLED)) {
+        log(v, CALLED, `Hẹn ${fmtMin(v.startMin)} · ${(st.boxes.find((b) => b.id === v.boxId) || { name: v.boxId }).name}`);
+        save();
+      }
+      return copy(v);
+    },
+
     async noShow(visitId) {
       needMe();
       const v = visit(visitId);
@@ -391,12 +414,21 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       return st.customers
         .filter((c) => norm(c.name).includes(n) || (d.length >= 3 && normPhone(c.phone).includes(d)) || (c.tiktok && norm(c.tiktok).includes(n.replace(/^@/, ''))))
         .slice(0, 20)
-        .map((c) => {
-          const vs = st.visits.filter((v) => v.customerId === c.id).sort((a, b) => (b.inAt || atMs(b.date, b.startMin || 0)) - (a.inAt || atMs(a.date, a.startMin || 0)));
-          const count = {}; vs.filter((v) => v.status === 've' || v.status === 'ngoi').forEach((v) => { count[v.boxId] = (count[v.boxId] || 0) + 1; });
-          const top = Object.entries(count).sort((a, b) => b[1] - a[1])[0];
-          return copy({ customer: c, visits: vs, visitsCount: Object.values(count).reduce((a, x) => a + x, 0), noShows: vs.filter((v) => v.status === 'vang').length, topBox: top ? (st.boxes.find((b) => b.id === top[0]) || {}).name : null });
-        });
+        .map(card);
+    },
+
+    // Ba danh sách trang Khách (như app_customers_lists), mỗi danh sách tối đa 30:
+    // moi = tạo trong 7 ngày, mới nhất trước · nhieu = đến nhiều nhất · vang = từng không đến; bằng số thì gần đây hơn lên trước
+    async customersLists() {
+      needMe();
+      const cards = st.customers.map(card), weekAgo = clock.now() - 7 * 24 * 60 * MIN;
+      const last = (x, sts) => Math.max(0, ...x.visits.filter((v) => sts.includes(v.status)).map(visitAt));
+      const most = (key, sts) => cards.filter((x) => x[key] > 0).sort((a, b) => b[key] - a[key] || last(b, sts) - last(a, sts)).slice(0, 30);
+      return {
+        moi: cards.filter((x) => x.createdAt != null && x.createdAt >= weekAgo).sort((a, b) => b.createdAt - a.createdAt).slice(0, 30),
+        nhieu: most('visitsCount', ['ngoi', 've']),
+        vang: most('noShows', ['vang']),
+      };
     },
   };
   addSales(api, { st: () => st, save, id, needMe, err, copy, log, clock, visit, live, ctx, checkOutVisit });

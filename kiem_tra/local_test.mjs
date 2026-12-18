@@ -211,4 +211,33 @@ await t('pubLookup lượt 2 box → gọi quán; sát giờ → gọi quán', a
 
 await t('nhân viên ghi 5 giờ → lưu 3 giờ', async () => { const s = await fresh(); const r = await s.createBooking(B({ durMin: 300 })); eq(r.visits.map((v) => v.durMin), [180, 180]); });
 
+// ===== Đợt 2 (thiết kế 18/12): Đã gọi xác nhận, số lần không đến, 3 danh sách trang Khách =====
+await t('visitCalled ghi 1 lần', async () => {
+  const s = await fresh(); const r = await s.createBooking(B({ boxIds: ['b1'] }));
+  await s.visitCalled(r.visits[0].id); const v = await s.visitCalled(r.visits[0].id);
+  const ls = v.log.filter((l) => l.action === 'Đã gọi xác nhận');
+  eq([ls.length, ls[0].by, ls[0].detail], [1, 'Nhân viên A (thử)', 'Hẹn 11:00 · Box 1']);
+});
+await t('visitCalled lượt không dat → LOI', async () => {
+  const s = await fresh(); const r = await s.createBooking(B({ boxIds: ['b1'] })); await s.noShow(r.visits[0].id);
+  eq(await code(() => s.visitCalled(r.visits[0].id)), 'LOI');
+});
+await t('snapshot noShows: 1 vang + 1 huy → 1', async () => {
+  const s = await fresh();
+  const a = await s.createBooking(B({ boxIds: ['b1'] })); await s.noShow(a.visits[0].id);
+  const b = await s.createBooking(B({ boxIds: ['b2'], startMin: 900 })); await s.cancelBooking(b.booking.id);
+  eq((await s.snapshot(D)).customers.find((c) => c.id === a.booking.customerId).noShows, 1);
+});
+await t('customersLists: moi / nhieu / vang', async () => {
+  const s = await fresh(); const O = '2026-11-11';
+  clock.set(atMs(O, 600));   // khách cũ: tạo 8 ngày trước, 2 lần không đến
+  for (const startMin of [660, 900]) { const o = await s.createBooking(B({ name: 'Cũ', phone: '0911000101', boxIds: ['b1'], date: O, startMin })); await s.noShow(o.visits[0].id); }
+  clock.set(atMs(D, 600));
+  const m = await s.createBooking(B({ name: 'Mới', phone: '0911000102', boxIds: ['b2'] })); await s.noShow(m.visits[0].id);   // khách mới, 1 lần không đến
+  const n = await s.createBooking(B({ name: 'Đến', phone: '0911000103', boxIds: ['b3'] })); await s.checkIn(n.visits[0].id);   // khách mới, đến 1 lần
+  const L = await s.customersLists(), names = (a) => a.map((x) => x.customer.name);
+  eq([names(L.moi).includes('Mới') && names(L.moi).includes('Đến') && !names(L.moi).includes('Cũ'), names(L.nhieu), names(L.vang), Object.keys(L.vang[0]).sort(), L.vang[0].noShows],
+    [true, ['Đến'], ['Cũ', 'Mới'], ['createdAt', 'customer', 'noShows', 'topBox', 'visits', 'visitsCount'], 2]);
+});
+
 done();

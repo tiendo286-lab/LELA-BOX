@@ -1,6 +1,7 @@
 import { t, eq, done } from './t.mjs';
 import { atMs } from '../docs/js/time.js';
 import { boxState, reminders, summary } from '../docs/js/board.js';
+import * as board from '../docs/js/board.js';
 
 const S = { open: '08:00', close: '23:00', holdMin: 180, freeMin: 180, graceMin: 10, lateMin: 15, perBox: 3 };
 const D = '2026-11-19';
@@ -57,5 +58,24 @@ await t('không chuyển được → nhắc đầu tiên', () => {
 });
 await t('đặt online tạm dừng → nhắc', () => eq(reminders([], boxes, customers, at(872), S, null, { ket: [], onlinePaused: true }),
   [{ key: 'online_dung:2026-11-19', kind: 'online_dung', boxId: null, visitId: null, text: 'Đặt online đang tạm dừng: quá 10 lượt trong 10 phút, khách cần nhắn quán' }]));
+
+// ===== Nhắc gọi xác nhận khách từng không đến (đợt 2, thiết kế 18/12): từ 2 tiếng trước giờ hẹn tới khi bấm Đã gọi xác nhận =====
+const cus2 = [...customers, { id: 'c2', name: 'Hoa', phone: '0912000222', noShows: 1 }];
+const hen = (o = {}) => ({ ...dat('v5', 'b4', 960), customerId: 'c2', ...o });
+const goi = (vs, now, cs = cus2) => reminders(vs, boxes, cs, now, S).filter((r) => r.kind === 'goi_xn');
+const daGoi = [{ at: at(845), by: 'Ngọc', action: board.CALLED, detail: 'Hẹn 16:00 · Box 4' }];
+await t('goi_xn chưa tới 2 tiếng', () => eq(goi([hen()], at(839)), []));
+await t('goi_xn đúng 2 tiếng + chữ', () => eq(goi([hen()], at(840)),
+  [{ key: 'goi_xn:v5', kind: 'goi_xn', boxId: 'b4', visitId: 'v5', text: 'Box 4 · 16:00: Hoa (0912 000 222) đã 1 lần không đến, gọi xác nhận' }]));
+await t('goi_xn đã gọi', () => eq([board.CALLED, goi([hen({ log: daGoi })], at(850))], ['Đã gọi xác nhận', []]));
+await t('goi_xn khách chưa vắng', () => eq(goi([hen()], at(850), [{ ...cus2[1], noShows: 0 }]), []));
+await t('goi_xn ngày khác', () => eq(goi([hen({ date: '2026-11-20' })], at(850)), []));
+await t('goi_xn lượt huỷ', () => eq(goi([hen({ status: 'huy' })], at(850)), []));
+await t('goi_xn khách không số', () => eq(['', null].map((phone) => goi([hen()], at(850), [{ id: 'c2', name: 'Hoa', phone, noShows: 2 }]).map((r) => r.text)[0]),
+  ['Box 4 · 16:00: Hoa đã 2 lần không đến, gọi xác nhận', 'Box 4 · 16:00: Hoa đã 2 lần không đến, gọi xác nhận']));
+await t('goi_xn sau tre', () => eq(reminders([hen({ startMin: 900 }), dat('v2', 'b7', 830)], boxes, cus2, at(850), S).map((r) => r.kind), ['tre', 'goi_xn']));
+await t('calledLog / noShowsOf', () => eq(
+  [board.calledLog?.(hen({ log: daGoi })), board.calledLog?.(hen()), board.noShowsOf?.(hen(), cus2), board.noShowsOf?.(hen(), customers), board.noShowsOf?.(hen({ customerId: null }), cus2)],
+  [daGoi[0], null, 1, 0, 0]));
 
 done();

@@ -173,5 +173,7 @@ export function createSupabaseStore({ supabaseUrl, anonKey }) {
     ordersRange: (from, to) => rpc('app_orders_range', { p_from: from, p_to: to }),
     approvalsRange: (from, to) => rpc('app_approvals_range', { p_from: from, p_to: to }),
     findCustomers: (q) => (String(q || '').trim().length < 2 ? Promise.resolve([]) : rpc('app_customers_find', { p_q: q })),
+    customersLists: () => rpc('app_customers_lists'),
+    visitCalled: (id) => rpc('app_visit_called', { p_id: id }),
   };
 }
