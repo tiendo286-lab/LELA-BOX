@@ -19,6 +19,7 @@ export default async function (h) {
   h.check(!h.$('.topbar') && !h.$('nav.tabs'), 'không có thanh nhân viên');
   h.check(h.$('.dat-band img')?.getAttribute('alt') === 'LELA Working Box Coffee', 'đầu trang là logo LELA Working Box Coffee');
   h.check(h.has('Giữ box của bạn') && h.has('Mở cửa 8:00 – 23:00'), 'có lời giới thiệu + giờ mở cửa');
+  h.check(!h.has('box sẽ tự nhả'), 'trang đầu bỏ câu "Giữ box 3 giờ… tự nhả" (anh Tiến 18/12: chuyển sang màn Đặt box thành công)');
   h.check(h.has('0366 928 097') && h.$('a.dat-tel')?.getAttribute('href') === 'tel:0366928097', 'có hotline 0366 928 097 bấm gọi được');
   const map = h.$('a.dat-map');
   h.check(map && /^https:\/\//.test(map.getAttribute('href')) && map.target === '_blank' && /noopener/.test(map.rel) && map.textContent.includes('Chỉ đường'),
@@ -77,7 +78,7 @@ export default async function (h) {
   h.check(sent && /^[0-9a-f]{64}$/.test(sent.ticket || ''), 'gửi vé lấy lúc tra số (không bắt tích lại ô xác nhận)');
   h.check(/Giữ tới\s*22:15/.test(h.text()), 'Giữ tới 22:15');
   h.check(/Box\s*Tầng 2 · box thường/.test(h.text()), 'ghi Tầng 2 · box thường');
-  h.check(h.has('Lela Working Box Coffee xin phép các bạn chỉ giữ chỗ trong vòng 15 phút. Nếu có thay đổi thời gian trong quá trình nhận box, vui lòng liên hệ hotline của quán.'), 'đúng câu Lưu ý');
+  h.check(h.has('Chúng mình không thu tiền cọc nên xin phép giữ box trong vòng 15 phút kể từ giờ bạn đặt. Nếu có sự thay đổi về thời gian, vui lòng báo trước cho chúng mình qua số hotline hoặc sửa booking tại link đặt box này.'), 'đúng câu Lưu ý mới (anh Tiến 18/12)');
   h.noOverflow('màn thành công');
 
   // Xem lại lượt vừa đặt

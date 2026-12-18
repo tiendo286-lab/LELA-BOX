@@ -8,7 +8,8 @@ import { onlineSlots } from '../rules.js';
 import { addDays, atMs, fmtMin } from '../time.js';
 import { html, str, $, on, raw } from '../ui.js';
 
-export const NOTE = 'Lela Working Box Coffee xin phép các bạn chỉ giữ chỗ trong vòng 15 phút. Nếu có thay đổi thời gian trong quá trình nhận box, vui lòng liên hệ hotline của quán.';
+// Lưu ý ở màn Đặt box thành công / Đã đổi lượt (anh Tiến 18/12; câu "Giữ box 3 giờ… tự nhả" ở cuối trang đầu bỏ, chuyển ý vào đây)
+export const NOTE = 'Chúng mình không thu tiền cọc nên xin phép giữ box trong vòng 15 phút kể từ giờ bạn đặt. Nếu có sự thay đổi về thời gian, vui lòng báo trước cho chúng mình qua số hotline hoặc sửa booking tại link đặt box này.';
 export const HOTLINE = '0366 928 097';   // lấy từ menu (anh Tiến 18/12); máy chủ có shop_phone thì dùng số đó
 export const ADDRESS = 'Tầng 3 · 32 Lô 11 Lê Hồng Phong, Hải An, Hải Phòng';
 export const MAP_URL = 'https://share.google/DwqoohXGdbFOdcy2W';   // link Google của quán (anh Tiến gửi 18/12) — nút "Chỉ đường"
@@ -144,7 +145,6 @@ export async function mount(outer, store) {
                ['ban_cua_so.jpg', 'Bàn làm việc cạnh cửa sổ', 'Bàn cạnh cửa sổ']].map(([f, alt, cap]) =>
               html`<figure><img src="${IMG}${f}" alt="${alt}" loading="lazy"><figcaption>${cap}</figcaption></figure>`)}
           </div></section>
-        <p class="dat-foot">Giữ box 3 giờ từ giờ đến. Đến muộn quá 15 phút box sẽ tự nhả cho khách khác.</p>
       </div>`;
   }
   const renderGo = () => {
