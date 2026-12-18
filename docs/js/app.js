@@ -207,7 +207,7 @@ async function pollReminders() {
     const now = clock.now();
     const snap = await store.snapshot(fromMs(now).date);
     const vs = snap.visits.filter((v) => v.status === 'dat' || v.status === 'ngoi' || v.status === 'vang');
-    mountReminders(el, reminders(vs, snap.boxes, snap.customers, now, snap.settings, FEATURES.ban ? snap.orderStats : null, snap.auto), (boxId) => boxId && go('#/bang?box=' + boxId));
+    mountReminders(el, reminders(vs, snap.boxes, snap.customers, now, snap.settings, FEATURES.ban ? snap.orderStats : null, snap.auto), (boxId, visitId) => boxId && go('#/bang?box=' + boxId + (visitId ? '&visit=' + visitId : '')));
   } catch (e) { /* lần sau thử lại */ }
 }
 setInterval(pollReminders, 30000);

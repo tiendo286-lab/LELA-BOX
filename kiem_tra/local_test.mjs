@@ -1,5 +1,5 @@
 import { t, eq, done } from './t.mjs';
-import { atMs } from '../docs/js/time.js';
+import { atMs, addDays } from '../docs/js/time.js';
 import * as clock from '../docs/js/clock.js';
 import { createLocalStore } from '../docs/js/store/local.js';
 
@@ -238,6 +238,35 @@ await t('customersLists: moi / nhieu / vang', async () => {
   const L = await s.customersLists(), names = (a) => a.map((x) => x.customer.name);
   eq([names(L.moi).includes('Mới') && names(L.moi).includes('Đến') && !names(L.moi).includes('Cũ'), names(L.nhieu), names(L.vang), Object.keys(L.vang[0]).sort(), L.vang[0].noShows],
     [true, ['Đến'], ['Cũ', 'Mới'], ['createdAt', 'customer', 'noShows', 'topBox', 'visits', 'visitsCount'], 2]);
+});
+
+await t('visitCalled phiếu 2 box: ghi cả 2 box, phiếu khác không đụng', async () => {
+  const s = await fresh(); const r = await s.createBooking(B()); const o = await s.createBooking(B({ boxIds: ['b3'], startMin: 900 }));
+  await s.visitCalled(r.visits[0].id);   // gọi một lần ở Box 1
+  let snap = await s.snapshot(D); const calls = (id) => snap.visits.find((v) => v.id === id).log.filter((l) => l.action === 'Đã gọi xác nhận');
+  const sau1 = [calls(r.visits[0].id).length, calls(r.visits[1].id).length, (calls(r.visits[1].id)[0] || {}).detail, calls(o.visits[0].id).length];
+  await s.visitCalled(r.visits[1].id);   // bấm lại ở Box 2: không ghi thêm
+  snap = await s.snapshot(D);
+  eq([...sau1, calls(r.visits[0].id).length, calls(r.visits[1].id).length], [1, 1, 'Hẹn 11:00 · Box 2', 0, 1, 1]);
+});
+await t('noShows đếm theo phiếu: 2 box cùng nhả = 1 lần; phiếu có box khách vào = 0', async () => {
+  const s = await fresh();
+  const a = await s.createBooking(B({ name: 'Hai Box', phone: '0911000111' })); await s.noShow(a.visits[0].id); await s.noShow(a.visits[1].id);
+  const b = await s.createBooking(B({ name: 'Có Đến', phone: '0911000112', boxIds: ['b3', 'b4'] }));
+  clock.set(atMs(D, 660)); await s.checkIn(b.visits[0].id); await s.noShow(b.visits[1].id);
+  const L = await s.customersLists(), f = async (q) => (await s.findCustomers(q))[0].noShows;
+  eq([await f('0911000111'), await f('0911000112'), (await s.snapshot(D)).customers.find((c) => c.id === a.booking.customerId).noShows, L.vang.map((x) => x.customer.name)],
+    [1, 0, 1, ['Hai Box']]);
+});
+await t('thẻ khách chỉ mang 15 lượt gần nhất, số lần đến vẫn đủ', async () => {
+  const s = await fresh();
+  for (let i = 0; i < 20; i++) {
+    clock.set(atMs(addDays(D, i - 20), 600)); const v = await s.walkIn({ boxId: 'b1', people: 1, name: 'Hay Đến', phone: '0911000121' });
+    clock.set(atMs(addDays(D, i - 20), 660)); await s.checkOut(v.id);
+  }
+  clock.set(atMs(D, 600));
+  const c = (await s.findCustomers('0911000121'))[0];
+  eq([c.visits.length, c.visitsCount, c.visits[0].date], [15, 20, addDays(D, -1)]);
 });
 
 done();

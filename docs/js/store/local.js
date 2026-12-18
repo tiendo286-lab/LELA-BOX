@@ -66,16 +66,21 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
     st.customers.push(c);
     return c;
   }
-  // Thẻ một khách (như app__customer_card): các lượt mới nhất trước, số lần đến, số lần không đến, box hay ngồi, ngày tạo
+  // Thẻ một khách (như app__customer_card): 15 lượt gần nhất (mới nhất trước), số lần đến, số lần không đến, box hay ngồi, ngày tạo
   const visitAt = (v) => v.inAt || atMs(v.date, v.startMin || 0);
   function card(c) {
     const vs = st.visits.filter((v) => v.customerId === c.id).sort((a, b) => visitAt(b) - visitAt(a));
     const count = {}; vs.filter((v) => v.status === 've' || v.status === 'ngoi').forEach((v) => { count[v.boxId] = (count[v.boxId] || 0) + 1; });
     const top = Object.entries(count).sort((a, b) => b[1] - a[1])[0];
-    return copy({ customer: c, visits: vs, visitsCount: Object.values(count).reduce((a, x) => a + x, 0), noShows: vs.filter((v) => v.status === 'vang').length,
+    return copy({ customer: c, visits: vs.slice(0, 15), visitsCount: Object.values(count).reduce((a, x) => a + x, 0), noShows: noShowsOfC(c.id),
       topBox: top ? (st.boxes.find((b) => b.id === top[0]) || {}).name : null, createdAt: c.createdAt ?? null });
   }
-  const noShowsOfC = (cid) => st.visits.filter((v) => v.customerId === cid && v.status === 'vang').length;
+  // Số lần không đến (như app__no_shows): đếm theo PHIẾU — phiếu có box bị nhả mà không box nào của phiếu có khách vào;
+  // phiếu 2–3 box cùng bị nhả là 1 lần; lượt không có phiếu tính riêng từng lượt
+  const noShowsOfC = (cid) => {
+    const came = new Set(st.visits.filter((v) => v.bookingId && (v.status === 'ngoi' || v.status === 've')).map((v) => v.bookingId));
+    return new Set(st.visits.filter((v) => v.customerId === cid && v.status === 'vang' && !(v.bookingId && came.has(v.bookingId))).map((v) => v.bookingId || v.id)).size;
+  };
   function splitPeople(people, n) {
     const out = []; let left = Math.max(1, Number(people) || 1);
     for (let i = 0; i < n; i++) { const k = i === n - 1 ? Math.max(1, left) : Math.min(st.settings.perBox, Math.max(1, left - (n - 1 - i))); out.push(k); left -= k; }
@@ -362,15 +367,18 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       save(); return res;
     },
 
-    // Nhân viên đã gọi xác nhận khách từng không đến: ghi nhật ký một lần (bấm lại không ghi thêm)
+    // Nhân viên đã gọi xác nhận khách từng không đến: một cuộc gọi cho cả phiếu — mọi box còn Đã đặt của cùng phiếu đều ghi, mỗi box một lần
     async visitCalled(visitId) {
       needMe();
       const v = visit(visitId);
       if (v.status !== 'dat') err('LOI', 'Lượt này không ở trạng thái Đã đặt');
-      if (!(v.log || []).some((l) => l.action === CALLED)) {
-        log(v, CALLED, `Hẹn ${fmtMin(v.startMin)} · ${(st.boxes.find((b) => b.id === v.boxId) || { name: v.boxId }).name}`);
-        save();
+      let changed = false;
+      for (const x of st.visits.filter((y) => y.status === 'dat' && (y.id === v.id || (v.bookingId && y.bookingId === v.bookingId)))) {
+        if ((x.log || []).some((l) => l.action === CALLED)) continue;
+        log(x, CALLED, `Hẹn ${fmtMin(x.startMin)} · ${(st.boxes.find((b) => b.id === x.boxId) || { name: x.boxId }).name}`);
+        changed = true;
       }
+      if (changed) save();
       return copy(v);
     },
 
@@ -422,7 +430,7 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
     async customersLists() {
       needMe();
       const cards = st.customers.map(card), weekAgo = clock.now() - 7 * 24 * 60 * MIN;
-      const last = (x, sts) => Math.max(0, ...x.visits.filter((v) => sts.includes(v.status)).map(visitAt));
+      const last = (x, sts) => Math.max(0, ...st.visits.filter((v) => v.customerId === x.customer.id && sts.includes(v.status)).map(visitAt));   // mọi lượt, không chỉ 15 lượt trên thẻ
       const most = (key, sts) => cards.filter((x) => x[key] > 0).sort((a, b) => b[key] - a[key] || last(b, sts) - last(a, sts)).slice(0, 30);
       return {
         moi: cards.filter((x) => x.createdAt != null && x.createdAt >= weekAgo).sort((a, b) => b.createdAt - a.createdAt).slice(0, 30),
@@ -462,14 +470,14 @@ function addSample(st) {
   if (later + 180 <= 23 * 60) book('c2', ['b4', 'b5'], today, later, 5);     // nhóm 2 box chiều nay
   else book('c2', ['b4', 'b5'], addDays(today, 1), 15 * 60, 5);
   book('c3', ['b1'], addDays(today, 1), 10 * 60, 2);
-  // Lịch sử 6 ngày trước cho báo cáo
+  // Lịch sử 6 ngày trước cho báo cáo (mỗi phiếu mẫu một mã riêng: số lần không đến đếm theo phiếu)
   for (let d = 1; d <= 6; d++) {
     const date = addDays(today, -d);
     [[540, 150, 'b1'], [780, 200, 'b2'], [1080, 250, 'b3'], [600, 185, 'b8']].forEach(([inMin, mins, box], i) => {
       const inAt = atMs(date, inMin), outAt = inAt + mins * MIN;
-      st.visits.push({ id: nid(), bookingId: i === 0 ? 'hist' : null, boxId: box, customerId: cust[(d + i) % 6].id, status: 've', date, startMin: i === 0 ? inMin : null, durMin: 180, inAt, outAt, minutes: mins, extra: extraHours(mins, DEFAULT_SETTINGS), people: 2, log: L('Lịch sử (mẫu)') });
+      st.visits.push({ id: nid(), bookingId: i === 0 ? `hist-${d}` : null, boxId: box, customerId: cust[(d + i) % 6].id, status: 've', date, startMin: i === 0 ? inMin : null, durMin: 180, inAt, outAt, minutes: mins, extra: extraHours(mins, DEFAULT_SETTINGS), people: 2, log: L('Lịch sử (mẫu)') });
     });
-    if (d % 3 === 0) st.visits.push({ id: nid(), bookingId: 'hist', boxId: 'b9', customerId: 'c6', status: 'vang', date, startMin: 900, durMin: 180, inAt: null, outAt: null, people: 2, log: L('Không đến (mẫu)') });
+    if (d % 3 === 0) st.visits.push({ id: nid(), bookingId: `hist-vang-${d}`, boxId: 'b9', customerId: 'c6', status: 'vang', date, startMin: 900, durMin: 180, inAt: null, outAt: null, people: 2, log: L('Không đến (mẫu)') });
   }
   st.seq = 1000;
 }

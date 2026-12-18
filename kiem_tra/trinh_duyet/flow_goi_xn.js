@@ -59,6 +59,26 @@ export default async function (h) {
   h.check(row('b9')?.querySelector('.up-vang.ok')?.textContent.trim() === 'Đã gọi xác nhận lúc 14:32', 'Danh sách: dòng Box 9 đổi thành Đã gọi xác nhận lúc 14:32');
   await h.click('#bb-view [data-view="grid"]');
 
+  // Phiếu 2 box (Box 2 đang có khách ngồi + Box 11) lúc 16:15 của Khách mẫu 6 (người duyệt 19/12):
+  // bấm dòng nhắc Box 2 → mở khung lượt đặt (có nút), không mở khung khách đang ngồi; bấm Đã gọi xác nhận MỘT lần → hết nhắc + hết chấm cả 2 box
+  await store.createBooking({ date: T, startMin: 975, durMin: 120, boxIds: ['b2', 'b11'], people: 2, name: 'Khách mẫu 6', phone: '0900000006', channel: 'tiktok', note: '' });
+  await h.go('#/khach'); await h.go('#/bang');
+  await h.waitFor('.lane[data-box="b11"] .bar');
+  const snap2 = await store.snapshot(T);
+  const vid2 = (box) => (snap2.visits.find((v) => v.boxId === box && v.startMin === 975 && v.status === 'dat') || {}).id;
+  const nhac2 = (box) => h.$(`.nhac-item[data-key="goi_xn:${vid2(box)}"]`);
+  h.check(snap2.visits.some((v) => v.boxId === 'b2' && v.status === 'ngoi'), 'Box 2 đang có khách ngồi (dữ liệu mẫu)');
+  h.check(!!nhac2('b2') && !!nhac2('b11'), 'phiếu 2 box: có nhắc ở Box 2 và Box 11');
+  await h.click(nhac2('b2')?.querySelector('.nhac-text'));
+  await h.waitFor('.sheet');
+  h.check(!!h.$('.sheet [data-act="called"]'), 'bấm nhắc Box 2 (box đang có khách ngồi): mở khung lượt đặt có nút Đã gọi xác nhận (' + (h.$('.sheet h2, .sheet h3')?.textContent.trim() || 'không có khung') + ')');
+  if (h.$('.sheet [data-act="called"]')) await h.click('.sheet [data-act="called"]');
+  h.check(!nhac2('b2') && !nhac2('b11'), 'bấm một lần: hết nhắc cả Box 2 và Box 11');
+  h.check(!!h.$(`.lane[data-box="b11"] .bar[data-visit="${vid2('b11')}"]`) && !h.$(`.lane[data-box="b11"] .bar[data-visit="${vid2('b11')}"] .vang-dot`), 'thanh Box 11 hết chấm đỏ');
+  const snap3 = await store.snapshot(T), calls2 = (box) => ((snap3.visits.find((v) => v.id === vid2(box)) || {}).log || []).filter((l) => l.action === 'Đã gọi xác nhận');
+  h.check(calls2('b2').length === 1 && calls2('b11').length === 1 && (calls2('b11')[0] || {}).detail === 'Hẹn 16:15 · Box 11', 'nhật ký: Box 2 và Box 11 mỗi box 1 dòng');
+  if (h.$('.sheet-bg')) await h.click('.sheet [data-act="close"]');
+
   // 16:05: tới 2 tiếng trước 18:00 → nhắc Box 10; Box 9 đã gọi thì không nhắc lại
   clock.set(time.atMs(T, 965));
   await h.go('#/khach'); await h.go('#/bang');

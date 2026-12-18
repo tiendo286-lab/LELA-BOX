@@ -35,7 +35,7 @@ export function mountReminders(el, list, onOpen) {
   if (fresh.length) beep();
   el.innerHTML = shown.length ? str(html`<ul class="nhac">${shown.map((r) => html`
     <li class="nhac-item k-${r.kind}" data-key="${r.key}">
-      <button type="button" class="ghost nhac-text" data-open="${r.boxId}">🔔 ${r.text}</button>
+      <button type="button" class="ghost nhac-text" data-open="${r.boxId}" data-visit="${r.kind === 'goi_xn' ? r.visitId : ''}">🔔 ${r.text}</button>
       <button type="button" data-act="seen">Đã xem</button>
     </li>`)}</ul>`) : '';
   if (!el.dataset.bound) {
@@ -45,7 +45,8 @@ export function mountReminders(el, list, onOpen) {
       writeSeen([...readSeen(), li.dataset.key]);
       li.remove();
     });
-    on(el, 'click', '[data-open]', (e, b) => el.__onOpen && el.__onOpen(b.dataset.open));
+    // Nhắc gọi xác nhận mang theo lượt đặt: box có thể đang có khách ngồi, mở đúng lượt đặt chứ không mở khách đang ngồi
+    on(el, 'click', '[data-open]', (e, b) => el.__onOpen && el.__onOpen(b.dataset.open, b.dataset.visit || null));
   }
   el.__onOpen = onOpen;
 }

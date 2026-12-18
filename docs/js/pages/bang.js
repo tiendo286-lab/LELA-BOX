@@ -370,8 +370,12 @@ export default async function render(root, ctx) {
   on(root, 'click', '.lane', laneClick);
 
   await draw();
-  const want = ctx.params.get('box');
-  if (want && live0.boxes.some((b) => b.id === want)) { history.replaceState(null, '', '#/bang'); openBox(want); }
+  const want = ctx.params.get('box'), wantVisit = ctx.params.get('visit');
+  if (want && live0.boxes.some((b) => b.id === want)) {
+    history.replaceState(null, '', '#/bang');
+    const wv = wantVisit && findVisit(wantVisit);   // nhắc gọi xác nhận: mở đúng lượt đặt (box có thể đang có khách ngồi)
+    if (wv && wv.status === 'dat') sheetBooked(wv); else openBox(want);
+  }
   const timer = setInterval(() => { if (!document.querySelector('.sheet-bg')) draw(); }, 30000);
   const onResize = () => { fitBars(); stickText(); };
   window.addEventListener('resize', onResize);

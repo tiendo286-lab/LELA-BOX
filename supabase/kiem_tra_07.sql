@@ -6,7 +6,7 @@ declare
   today date := (now() at time zone 'Asia/Ho_Chi_Minh')::date;
   d1 date := (now() at time zone 'Asia/Ho_Chi_Minh')::date + 1;
   as_nv text := json_build_object('email', 'nv.thu07@vi-du.local', 'role', 'authenticated')::text;
-  ca text; cb text; cc text; k text; vd text; vve text; x jsonb; msg text;
+  ca text; cb text; cc text; cd text; ce text; cf text; k text; vd text; vve text; v7 text; v8 text; n8 int; x jsonb; msg text;
 begin
   if exists (select 1 from orders) then raise exception 'REPORT>> DỪNG: đang có hoá đơn, không chạy thử (bài thử xoá lượt)'; end if;
   delete from visit_log; delete from visits; delete from bookings; delete from pub_tickets; delete from customers;
@@ -28,6 +28,10 @@ begin
   insert into visits (booking_id, box_id, customer_id, status, biz_date, start_min) values (k, 'b5', ca, 'dat', d1, 900) returning id into vd;
   insert into bookings (customer_id, biz_date, start_min, dur_min) values (cb, d1, 960, 180) returning id into k;
   insert into visits (booking_id, box_id, customer_id, status, biz_date, start_min) values (k, 'b6', cb, 'dat', d1, 960);
+  -- Khách A còn một phiếu 2 box (Box 7 + Box 8) ngày mai 17:00
+  insert into bookings (customer_id, biz_date, start_min, dur_min) values (ca, d1, 1020, 120) returning id into k;
+  insert into visits (booking_id, box_id, customer_id, status, biz_date, start_min) values (k, 'b7', ca, 'dat', d1, 1020) returning id into v7;
+  insert into visits (booking_id, box_id, customer_id, status, biz_date, start_min) values (k, 'b8', ca, 'dat', d1, 1020) returning id into v8;
 
   -- 1. app_snapshot: mỗi khách có noShows (chỉ đếm 'vang', lượt huỷ không tính)
   x := app_snapshot(d1);
@@ -42,6 +46,7 @@ begin
      and (select by_name from visit_log where visit_id = vd and action = 'Đã gọi xác nhận') = 'NV thử'
      and (select detail from visit_log where visit_id = vd and action = 'Đã gọi xác nhận') like 'Hẹn 15:00 · %'
      and exists (select 1 from jsonb_array_elements(x->'log') l where l->>'action' = 'Đã gọi xác nhận')
+     and not exists (select 1 from visit_log where visit_id in (v7, v8) and action = 'Đã gọi xác nhận')
   then ok := ok + 1; r := r || 'ĐẠT đã gọi xác nhận; ';
   else bad := bad + 1; r := r || 'SAI đã gọi xác nhận (' || coalesce((x->'log')::text, 'null') || '); '; end if;
 
@@ -86,8 +91,48 @@ begin
   then ok := ok + 1; r := r || 'ĐẠT tìm khách; ';
   else bad := bad + 1; r := r || 'SAI tìm khách (' || coalesce(x::text, 'null') || '); '; end if;
 
-  -- 9. Quyền: web khách (anon) không gọi được; nhân viên gọi được hàm app_*, không gọi được hàm nội bộ
-  if not has_function_privilege('anon', 'public.app_customers_lists()', 'execute')
+  -- 9. Phiếu 2 box: gọi một lần ở Box 7 → Box 8 cùng phiếu cũng ghi (mỗi box 1 dòng, đúng tên box); bấm lại ở Box 8 không ghi thêm, không lỗi
+  perform app_visit_called(v7);
+  n8 := (select count(*) from visit_log where visit_id = v8 and action = 'Đã gọi xác nhận');   -- chỉ mới bấm ở Box 7
+  begin perform app_visit_called(v8); msg := 'ok'; exception when others then msg := sqlerrm; end;
+  if msg = 'ok' and n8 = 1
+     and (select count(*) from visit_log where visit_id = v7 and action = 'Đã gọi xác nhận') = 1
+     and (select count(*) from visit_log where visit_id = v8 and action = 'Đã gọi xác nhận') = 1
+     and (select detail from visit_log where visit_id = v8 and action = 'Đã gọi xác nhận') = 'Hẹn 17:00 · ' || (select name from boxes where id = 'b8')
+  then ok := ok + 1; r := r || 'ĐẠT phiếu 2 box gọi một lần; ';
+  else bad := bad + 1; r := r || 'SAI phiếu 2 box (' || msg || ', Box 8 sau khi bấm Box 7: ' || n8 || ' dòng); '; end if;
+
+  -- 10. Đếm lần không đến theo PHIẾU: phiếu 2 box cùng bị nhả = 1 lần; phiếu có 1 box khách vào, 1 box bị nhả = 0 lần (khách có đến)
+  insert into customers (name, phone, created_at) values ('Khách D thử', '0900000704', now() - interval '30 days') returning id into cd;
+  insert into customers (name, phone, created_at) values ('Khách E thử', '0900000705', now() - interval '30 days') returning id into ce;
+  insert into bookings (customer_id, biz_date, start_min, dur_min) values (cd, today - 3, 600, 120) returning id into k;
+  insert into visits (booking_id, box_id, customer_id, status, biz_date, start_min) values (k, 'b1', cd, 'vang', today - 3, 600), (k, 'b2', cd, 'vang', today - 3, 600);
+  insert into bookings (customer_id, biz_date, start_min, dur_min) values (cd, d1, 1200, 60) returning id into k;
+  insert into visits (booking_id, box_id, customer_id, status, biz_date, start_min) values (k, 'b9', cd, 'dat', d1, 1200);
+  insert into bookings (customer_id, biz_date, start_min, dur_min) values (ce, today - 2, 600, 120) returning id into k;
+  insert into visits (booking_id, box_id, customer_id, status, biz_date, start_min) values (k, 'b3', ce, 've', today - 2, 600), (k, 'b4', ce, 'vang', today - 2, 600);
+  x := app_customers_lists();
+  if (app_customers_find('0900000704')->0->>'noShows')::int = 1 and (app_customers_find('0900000705')->0->>'noShows')::int = 0
+     and (app_customers_find('0900000701')->0->>'noShows')::int = 2
+     and (select (e->>'noShows')::int from jsonb_array_elements(app_snapshot(d1)->'customers') e where e->>'id' = cd) = 1
+     and exists (select 1 from jsonb_array_elements(x->'vang') e where e->'customer'->>'id' = cd and (e->>'noShows')::int = 1)
+     and not exists (select 1 from jsonb_array_elements(x->'vang') e where e->'customer'->>'id' = ce)
+  then ok := ok + 1; r := r || 'ĐẠT đếm không đến theo phiếu; ';
+  else bad := bad + 1; r := r || 'SAI đếm theo phiếu (' || coalesce(app_customers_find('0900000704')::text, 'null') || ' | ' || coalesce(app_customers_find('0900000705')::text, 'null') || '); '; end if;
+
+  -- 11. Thẻ khách chỉ mang 15 lượt gần nhất (trang chỉ hiện 15), số lần đến vẫn đếm đủ
+  insert into customers (name, phone, created_at) values ('Khách F thử', '0900000706', now() - interval '60 days') returning id into cf;
+  insert into visits (box_id, customer_id, status, biz_date, start_min) select 'b1', cf, 've', today - 10 - g, 600 from generate_series(1, 20) g;
+  x := app_customers_find('0900000706');
+  if jsonb_array_length(x->0->'visits') = 15 and (x->0->>'visitsCount')::int = 20 and (x->0->'visits'->0->>'date')::date = today - 11
+  then ok := ok + 1; r := r || 'ĐẠT thẻ khách 15 lượt gần nhất; ';
+  else bad := bad + 1; r := r || 'SAI thẻ khách (' || coalesce(jsonb_array_length(x->0->'visits'), -1) || ' lượt, ' || coalesce(x->0->>'visitsCount', 'null') || '); '; end if;
+
+  -- 12. Quyền: web khách (anon) không gọi được; nhân viên gọi được hàm app_*, không gọi được hàm nội bộ
+  if not has_function_privilege('anon', 'public.app_customers_find(text)', 'execute')
+     and not has_function_privilege('anon', 'public.app__no_shows(text)', 'execute')
+     and not has_function_privilege('authenticated', 'public.app__no_shows(text)', 'execute')
+     and not has_function_privilege('anon', 'public.app_customers_lists()', 'execute')
      and not has_function_privilege('anon', 'public.app_visit_called(text)', 'execute')
      and not has_function_privilege('anon', 'public.app__customer_card(public.customers)', 'execute')
      and not has_function_privilege('anon', 'public.app_snapshot(date)', 'execute')
