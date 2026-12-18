@@ -2,7 +2,7 @@
 // Bấm thanh → khung lượt; bấm chỗ trống → khách vãng lai (giờ hiện tại) hoặc ghi phiếu sẵn box + giờ.
 import { html, str, $, on, openSheet, toast, showError } from '../ui.js';
 import { fmtMin, fmtDur, fromMs, addDays, fmtDay, atMs } from '../time.js';
-import { fmtPhone } from '../board.js';
+import { fmtPhone, noShowsOf, calledLog } from '../board.js';
 import { checkCheckIn, clashes, holdRange, suggestWalkIn } from '../rules.js';
 import { bars, axis } from '../timeline.js';
 import { openTimes } from './gio.js';
@@ -50,6 +50,10 @@ export default async function render(root, ctx) {
   const chanOf = (v) => { const k = snap.bookings.find((x) => x.id === v.bookingId); return k && k.channel === 'link' ? 'đặt qua link' : 'nhân viên ghi'; };
   const noteOf = (v) => ((snap.bookings.find((x) => x.id === v.bookingId) || {}).note || '').trim();
   const findVisit = (id) => snap.visits.find((v) => v.id === id) || live0.visits.find((v) => v.id === id);
+  // Khách từng không đến (đợt 2): lượt đặt có dấu đỏ tới khi nhân viên bấm Đã gọi xác nhận
+  const flagOf = (v) => ({ n: v && v.status === 'dat' ? noShowsOf(v, [cust(v.customerId)].filter(Boolean)) : 0, called: calledLog(v) });
+  const vangText = (n) => `Đã ${n} lần không đến, gọi xác nhận`;
+  const calledText = (l) => { const t = fromMs(l.at); return `Đã gọi xác nhận lúc ${fmtMin(t.min)}${t.date !== today() ? ` ngày ${dm(t.date)}` : ''}`; };
 
   // Hàng nút ngày: ‹ Ngày trước · Hôm nay + 6 ngày sau (đặt trước tối đa 7 ngày) · Chọn ngày (cả ngày đã qua)
   function drawDays() {
@@ -85,8 +89,8 @@ export default async function render(root, ctx) {
     const floors = [1, 2].map((f) => ({ f, rows: snap.boxes.filter((b) => (Number(b.floor) === 2 ? 2 : 1) === f) })).filter((x) => x.rows.length);
     const money = (b) => { const os = FEATURES.ban && snap.orderStats && snap.orderStats[b.visitId]; return (b.kind === 'sit' || b.kind === 'warn') && os && os.total ? `${b.sub} · ${fmtMoney(os.total)}` : b.sub; };
     // Thanh: chữ 2 dòng. Kèm nhãn bên cạnh (ẩn), hiện khi thanh hẹp quá không đủ chỗ (xem fitBars)
-    const bar = (b) => { const sub = money(b), tip = [b.text, sub].filter(Boolean).join(' · ');
-      return html`<button type="button" class="bar k-${b.kind}" data-visit="${b.visitId}" style="${`left:${pct(b.fromMin)};width:${wid(b.fromMin, b.toMin)}`}" title="${tip}">${b.text ? html`<b>${b.text}</b>` : ''}${sub ? html`<small>${sub}</small>` : ''}</button>${tip ? html`<button type="button" class="bar-side k-${b.kind}" data-visit="${b.visitId}" style="${`left:${pct(b.toMin)}`}" tabindex="-1" hidden>${b.text ? html`<b>${b.text}</b>` : ''}${sub ? html`<small>${sub}</small>` : ''}</button>` : ''}`; };
+    const bar = (b) => { const sub = money(b), tip = [b.text, sub].filter(Boolean).join(' · '), f = flagOf(findVisit(b.visitId));
+      return html`<button type="button" class="bar k-${b.kind}" data-visit="${b.visitId}" style="${`left:${pct(b.fromMin)};width:${wid(b.fromMin, b.toMin)}`}" title="${tip}">${b.text ? html`<b>${b.text}</b>` : ''}${sub ? html`<small>${sub}</small>` : ''}${f.n && !f.called ? html`<i class="vang-dot" title="${vangText(f.n)}"></i>` : ''}</button>${tip ? html`<button type="button" class="bar-side k-${b.kind}" data-visit="${b.visitId}" style="${`left:${pct(b.toMin)}`}" tabindex="-1" hidden>${b.text ? html`<b>${b.text}</b>` : ''}${sub ? html`<small>${sub}</small>` : ''}</button>` : ''}`; };
     $('#tl', root).innerHTML = str(html`
       <div class="tl-row tl-head"><div class="tl-name">Box</div><div class="tl-axis">${ax.ticks.map((m, i) => html`<span class="tick ${i % 2 ? 'odd' : ''} ${i === 0 ? 'first' : i === ax.ticks.length - 1 ? 'last' : ''}" style="${`left:${pct(m)}`}">${fmtMin(m)}</span>`)}</div></div>
       ${floors.map((x) => html`<div class="tl-floor"><span>Tầng ${x.f}</span></div>
@@ -157,12 +161,13 @@ export default async function render(root, ctx) {
   function drawList() {
     const list = waiting(), isToday = date === today(), now = ctx.now();
     $('#bb-list', root).innerHTML = str(list.length ? html`${list.map((v) => {
-      const c = cust(v.customerId), start = atMs(v.date, v.startMin);
+      const c = cust(v.customerId), start = atMs(v.date, v.startMin), f = flagOf(v);
       const late = isToday && now > start, soon = isToday && start >= now && start - now <= 60 * 60000;
       return html`<div class="up-row ${soon ? 'soon' : ''} ${late ? 'late' : ''}" data-visit="${v.id}">
         <div class="up-time"><b>${fmtMin(v.startMin)}</b>${late ? html`<small>trễ ${Math.max(1, Math.floor((now - start) / 60000))} phút</small>` : ''}</div>
         <div class="up-main"><div class="up-who"><b>${who(v)}</b>${c && c.phone ? html` · <a href="tel:${c.phone}">${fmtPhone(c.phone)}</a>` : ''}</div>
           <div class="up-meta">${boxOf(v.boxId).name} · ${v.people} người · ${chanOf(v)}</div>
+          ${f.n ? html`<div class="up-vang ${f.called ? 'ok' : ''}">${f.called ? calledText(f.called) : vangText(f.n)}</div>` : ''}
           ${noteOf(v) ? html`<p class="bk-note">${noteOf(v)}</p>` : ''}</div>
         ${isToday ? html`<div class="up-acts"><button type="button" class="primary" data-up-in="${v.id}">Khách vào</button><button type="button" data-up-noshow="${v.id}">Không đến</button></div>` : ''}
       </div>`;
@@ -255,12 +260,14 @@ export default async function render(root, ctx) {
   }
 
   function sheetBooked(v) {
-    const b = boxOf(v.boxId), c = cust(v.customerId), s = snap.settings;
+    const b = boxOf(v.boxId), c = cust(v.customerId), s = snap.settings, f = flagOf(v);
     const sh = openSheet(`${b.name} — ${who(v)} đặt ${fmtMin(v.startMin)}`, html`
       <span class="st-badge st-dat">Đã đặt</span>
       <div class="card book"><b>${who(v)}</b>${c && c.phone ? html` · <a href="tel:${c.phone}">${fmtPhone(c.phone)}</a>` : ''}<br>
         <span class="muted small">${fmtDay(v.date)} · giữ box ${fmtMin(v.startMin)}–${fmtMin(v.startMin + v.durMin)} · ${v.people} người · ${chanOf(v)}</span>
         ${noteOf(v) ? html`<p class="bk-note">${noteOf(v)}</p>` : ''}</div>
+      ${f.n ? (f.called ? html`<p class="vang-mark ok">${calledText(f.called)}</p>`
+        : html`<div class="vang-mark"><span>${vangText(f.n)}</span><button type="button" data-act="called">Đã gọi xác nhận</button></div>`) : ''}
       <div id="step" class="actions">
         ${v.date === today() ? html`<button class="primary" data-act="in">Khách vào</button><button data-act="noshow">Không đến</button>` : ''}
         <button data-act="move">Đổi box</button>${v.bookingId ? html`<button data-act="edit">Sửa phiếu</button>` : ''}
@@ -269,6 +276,7 @@ export default async function render(root, ctx) {
     const el = sh.el, step = $('#step', el);
     on(el, 'click', '[data-act="in"]', async () => { sh.close(); await act(() => store.checkIn(v.id), `${b.name}: khách đã vào`); });
     on(el, 'click', '[data-act="noshow"]', async () => { sh.close(); await act(() => store.noShow(v.id), `${b.name}: đã nhả box`); });
+    on(el, 'click', '[data-act="called"]', async () => { sh.close(); await act(() => store.visitCalled(v.id), `${b.name}: đã ghi gọi xác nhận`); });
     on(el, 'click', '[data-act="edit"]', async () => { sh.close(); if (await openBooking(ctx, { bookingId: v.bookingId })) await draw(); });
     on(el, 'click', '[data-act="move"]', () => {
       const lv = snap.visits.filter((x) => x.status === 'dat' || x.status === 'ngoi'), r = holdRange(v, ctx.now(), s);

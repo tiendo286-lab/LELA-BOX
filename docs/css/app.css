@@ -126,7 +126,7 @@ h2 { font-size: 17px; margin: 0; }
 }
 .nhac { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
 .nhac-item { display: flex; align-items: center; gap: 6px; background: var(--warn); border: 1px solid #ebcf6a; border-radius: 10px; padding: 2px 4px 2px 0; }
-.nhac-item.k-tre, .nhac-item.k-quen_ve { background: var(--over); border-color: #ee9d92; }
+.nhac-item.k-tre, .nhac-item.k-quen_ve, .nhac-item.k-goi_xn { background: var(--over); border-color: #ee9d92; }
 .nhac-item.k-qua_gio { background: #efe4fb; border-color: #c7a6ec; }
 .nhac-item .nhac-text { flex: 1; text-align: left; min-width: 0; }
 .nhac-item [data-act=seen] { flex: none; min-height: 34px; padding: 4px 10px; font-size: 14px; }
@@ -397,6 +397,15 @@ h2, h3, nav.tabs a, .pill, .st-badge { letter-spacing: .02em; }
 .up-who { overflow-wrap: anywhere; }
 .up-who b { font-weight: 600; }
 .up-meta { margin-top: 2px; color: var(--muted); font-size: 14px; }
+/* Khách từng không đến (đợt 2): dấu đỏ tới khi bấm Đã gọi xác nhận, đã gọi thì xanh */
+.up-vang { margin-top: 2px; font-size: 14px; font-weight: 700; color: var(--over-ink); }
+.up-vang.ok { color: var(--sit-ink); font-weight: 600; }
+.vang-mark { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 10px 0 0; padding: 8px 10px; border: 1px solid #ee9d92; border-radius: 12px; background: var(--over); color: var(--over-ink); font-weight: 700; }
+.vang-mark span { flex: 1 1 180px; min-width: 0; }
+.vang-mark button { min-height: 36px; padding: 4px 12px; color: var(--ink); font-weight: 600; }
+.vang-mark.ok { border-color: #b7dcc2; background: var(--sit); color: var(--sit-ink); font-weight: 600; }
+.bar .vang-dot { position: absolute; top: 3px; right: 3px; width: 10px; height: 10px; border-radius: 50%; background: #d93025; box-shadow: 0 0 0 2px #fff; }
+.bar.narrow > .vang-dot { visibility: visible; }
 .up-row .bk-note { margin-top: 6px; }
 .up-acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .up-row.soon { background: #f1f8f4; box-shadow: inset 4px 0 0 var(--brand); }
