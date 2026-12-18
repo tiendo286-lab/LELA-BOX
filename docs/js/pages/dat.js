@@ -28,6 +28,8 @@ const ICON_OK = svg(30, '<path d="M5 12.5l4.5 4.5L19 7.5"></path>', 'currentColo
 const ICON_X = svg(22, '<path d="M6 6l12 12M18 6L6 18"></path>', 'currentColor', 2.4);
 
 const kindKey = (k) => `${k.floor}-${k.window ? 'w' : 'n'}`;
+// Ảnh ngang cắt đúng phần bên trong box (anh Tiến 18/12: ảnh dọc cắt mỏng nhìn không rõ)
+const kindPhoto = (k) => (k.window ? 'kind_cua_so.jpg' : 'kind_thuong.jpg');
 export const kindName = (floor, window) => `Tầng ${floor} · ${window ? 'cửa sổ' : 'box thường'}`;
 export const phoneDigits = (s) => String(s || '').replace(/\D/g, '');
 // "0912345678" → "0912 *** 678"
@@ -105,7 +107,7 @@ export async function mount(outer, store) {
       <div><small>Giữ tới</small><b>${b.holdTo}</b></div>
       <div><small>Box</small><b class="dat-facts-kind">${b.boxes > 1 ? b.boxes + ' box · ' : ''}${kindName(b.floor, b.window)}</b>${old && (old.floor !== b.floor || old.window !== b.window)
         ? html`<s>${kindName(old.floor, old.window)}</s>` : ''}</div></div>`;
-  const photoOf = (b) => (b.window ? 'box12.jpg' : 'box03.jpg');
+  const photoOf = (b) => kindPhoto(b);
 
   // ===== ① Vào trang =====
   function goBtn() {
@@ -176,7 +178,7 @@ export async function mount(outer, store) {
               const key = kindKey(k), noSlot = S.slot == null, off = !noSlot && k.left <= 0;
               const note = noSlot ? 'Chọn giờ để xem còn box' : off ? 'Hết giờ này' : `Còn ${k.left} box`;
               return html`<button type="button" class="dat-kind ${key === S.kind ? 'on' : ''} ${noSlot ? 'wait' : ''}" data-kind="${key}" ${raw(off ? 'disabled' : '')}>
-                <img src="${IMG}${k.window ? 'box12.jpg' : 'box03.jpg'}" alt="" loading="lazy" class="${k.window ? '' : 'dat-kind-n'}">
+                <img src="${IMG}${kindPhoto(k)}" alt="" loading="lazy">
                 <span class="dat-kind-tx"><b>${k.window ? 'Cửa sổ' : 'Box thường'}</b><span>${note}</span></span></button>`;
             })}</div>`) : html`<div class="dat-empty">Quán chưa mở box nào để đặt.</div>`}
         </section>

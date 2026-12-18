@@ -131,8 +131,7 @@ body.dat-mode { background: #f8f0dc; margin: 0; }
 .dat-fno b { font-size: 20px; line-height: 1; }
 .dat-kind { flex: 1 1 0; min-width: 0; padding: 0; overflow: hidden; display: flex; flex-direction: column; align-items: stretch; border-radius: 16px; text-align: left;
   background: #fff; color: var(--ink); border: 1px solid var(--chip); cursor: pointer; }
-.dat-kind img { width: 100%; height: 72px; object-fit: cover; object-position: center 45%; background: #e9dfc6; }
-.dat-kind img.dat-kind-n { object-position: center 60%; }
+.dat-kind img { width: 100%; height: 112px; object-fit: cover; object-position: center; background: #e9dfc6; }
 .dat-kind-tx { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 10px; }
 .dat-kind-tx b { font-size: 15px; }
 .dat-kind-tx span { font-size: 12px; color: #2f6b3e; }
@@ -169,7 +168,7 @@ body.dat-mode { background: #f8f0dc; margin: 0; }
 .dat-hero-hi div { font-size: 14px; color: #ece3cc; }
 
 .dat-ticket { background: var(--card); border-radius: 22px; box-shadow: 0 10px 28px rgba(17,63,29,0.16); overflow: hidden; }
-.dat-ticket-img { width: 100%; height: 120px; object-fit: cover; object-position: center 58%; }
+.dat-ticket-img { width: 100%; height: 140px; object-fit: cover; object-position: center 55%; }
 .dat-ticket-img-l { height: 190px; object-position: center 60%; }
 .dat-ticket-top { padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 14px; }
 .dat-ticket-day { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
