@@ -22,6 +22,15 @@ export function dayWindow(settings) {
   return { openMin, closeMin };
 }
 
+// Cài đặt của đúng một ngày (đợt 3): ngày giờ riêng dùng giờ riêng; ngày nghỉ giữ giờ chung (nhân viên vẫn ghi phiếu)
+// s.specialDays: [{ date: 'YYYY-MM-DD', closed, open: 'HH:MM', close: 'HH:MM', note }]
+export function daySettings(s, date) {
+  const x = ((s && s.specialDays) || []).find((d) => d.date === date);
+  if (!x) return { ...s, closed: false, note: '' };
+  if (x.closed) return { ...s, closed: true, note: x.note || '' };
+  return { ...s, open: x.open, close: x.close, closed: false, note: x.note || '' };
+}
+
 export function slots(settings, step = 30) {
   const { openMin, closeMin } = dayWindow(settings);
   const out = [];

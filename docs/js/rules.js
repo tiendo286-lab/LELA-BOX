@@ -1,5 +1,5 @@
 // Quy tắc thuần: khoảng giữ box, chống trùng, kiểm phiếu đặt, khách vào, giờ thêm.
-import { atMs, fromMs, addDays, dayWindow, fmtMin, fmtDur } from './time.js';
+import { atMs, fromMs, addDays, dayWindow, daySettings, fmtMin, fmtDur } from './time.js';
 
 export const STATUS_LABEL = { dat: 'Đã đặt', ngoi: 'Đang ngồi', ve: 'Đã về', huy: 'Huỷ', vang: 'Không đến' };
 const MIN = 60000;
@@ -60,7 +60,7 @@ export function checkBooking(input, ctx) {
   if (input.date > addDays(today, 6)) return fail('Chỉ đặt trước tối đa 7 ngày');
   const from = atMs(input.date, input.startMin);
   if (from < ctx.now) return fail('Giờ này đã qua');
-  const w = dayWindow(s);
+  const w = dayWindow(daySettings(s, input.date));
   if (input.startMin % 15 || input.durMin % 15 || input.durMin < 15) return fail('Giờ phải theo bước 15 phút');
   if (input.startMin < w.openMin || input.startMin > w.closeMin - 60) return fail(`Giờ đến phải từ ${fmtMin(w.openMin)} tới ${fmtMin(w.closeMin - 60)}`);
   // Giữ box tối đa holdMin (3 giờ) — cả phiếu nhân viên ghi (anh Tiến 03/12) — và không quá giờ đóng cửa
@@ -114,7 +114,9 @@ export function holdMinutes(startMin, s) {
 
 // Mốc giờ khách tự đặt: bước 15 phút từ giờ mở tới đóng cửa − 60; hôm nay bỏ mốc chưa đủ `lead` phút
 export function onlineSlots(date, ctx, lead = 30) {
-  const { openMin, closeMin } = dayWindow(ctx.settings);
+  const ds = daySettings(ctx.settings, date);
+  if (ds.closed) return [];
+  const { openMin, closeMin } = dayWindow(ds);
   const now = fromMs(ctx.now);
   const earliest = date === now.date ? Math.ceil((now.min + lead) / 15) * 15 : 0;
   const out = [];
@@ -127,7 +129,7 @@ const isKind = (b, f, w) => (b.floor || 1) === f && !!b.window === w;
 const freeAt = (b, range, ctx) => b.active !== false && !clashes(b.id, range, ctx.visits, ctx.now, ctx.settings, ctx.ignoreVisitIds || []).length;
 
 export function availByKind(date, startMin, ctx) {
-  const from = atMs(date, startMin), range = [from, from + holdMinutes(startMin, ctx.settings) * MIN];
+  const from = atMs(date, startMin), range = [from, from + holdMinutes(startMin, daySettings(ctx.settings, date)) * MIN];
   const act = ctx.boxes.filter((b) => b.active !== false);
   return KINDS.filter(([f, w]) => act.some((b) => isKind(b, f, w)))
     .map(([f, w]) => ({ floor: f, window: w, left: act.filter((b) => isKind(b, f, w) && freeAt(b, range, ctx)).length }));
@@ -136,7 +138,7 @@ export function availByKind(date, startMin, ctx) {
 // Box trống "khít nhất": tổng khoảng trống trước + sau lượt mới nhỏ nhất; hoà → sort nhỏ nhất.
 // fallback: đúng loại → cùng cửa sổ/thường tầng khác → mọi box. exclude: box không được chọn.
 export function pickBox(date, startMin, durMin, want, ctx, fallback = false, exclude = []) {
-  const s = ctx.settings, { openMin, closeMin } = dayWindow(s);
+  const s = ctx.settings, { openMin, closeMin } = dayWindow(daySettings(s, date));
   const from = atMs(date, startMin), to = from + durMin * MIN, range = [from, to];
   const lo = atMs(date, openMin), hi = atMs(date, closeMin);
   const score = (b) => {
@@ -163,7 +165,7 @@ export function pickBox(date, startMin, durMin, want, ctx, fallback = false, exc
 // Box gợi ý cho khách vãng lai: đang trống, trống lâu nhất từ bây giờ
 export function suggestWalkIn(ctx) {
   const s = ctx.settings, now = ctx.now, { date, min } = fromMs(now);
-  const closeMs = atMs(date, dayWindow(s).closeMin);
+  const closeMs = atMs(date, dayWindow(daySettings(s, date)).closeMin);
   let best = null;
   for (const b of [...ctx.boxes].sort((a, c) => a.sort - c.sort)) {
     if (b.active === false) continue;

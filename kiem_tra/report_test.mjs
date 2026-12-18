@@ -108,4 +108,22 @@ await t('khoảng trước cùng độ dài', () => {
   eq(prevRange('2026-11-19', '2026-11-19'), ['2026-11-18', '2026-11-18']);
 });
 
+// Đợt 3: ngày nghỉ không tính; ngày giờ riêng tính theo giờ riêng; bảng cao điểm giữ cột giờ chung
+await t('lấp box: ngày nghỉ không tính phút, sức chứa, lượt, đặt không đến', () => {
+  const r = occupancy(OV, BX, D1, D2, { ...S, specialDays: [{ date: D1, closed: true, open: null, close: null, note: 'Nghỉ' }] }, NOW);
+  eq([r.minutes, r.capMin, r.pct, r.nDays], [60, 1080, 5.6, 1]);
+  eq(r.days.map((d) => [d.date, d.minutes, d.capMin, d.pct]), [[D1, 0, 0, null], [D2, 60, 1080, 5.6]]);
+  eq(r.boxes.map((b) => [b.id, b.minutes, b.visits]), [['b1', 0, 0], ['b2', 0, 0], ['b3', 60, 1]]);
+  eq([r.lost.booked, r.lost.count, r.lost.minutes], [1, 1, 30]);
+});
+await t('lấp box: ngày giờ riêng 12:00–18:00 tính sức chứa 6 tiếng', () => {
+  const r = occupancy(OV, BX, D1, D2, { ...S, specialDays: [{ date: D1, closed: false, open: '12:00', close: '18:00', note: '' }] }, NOW);
+  eq(r.days.map((d) => [d.date, d.minutes, d.capMin, d.pct]), [[D1, 360, 1080, 33.3], [D2, 60, 1080, 5.6]]);
+  eq(r.parts.map((p) => [p.key, p.minutes, p.capMin]), [['sang', 0, 720], ['chieu', 420, 1440], ['toi', 0, 0]]);
+});
+await t('bảng cao điểm: có ngày 06:00–23:30 vẫn giữ cột giờ chung, không lỗi', () => {
+  const r = peakGrid([...OV, sit('Z', 'b1', D1, 360, 420)], D1, D2, { ...S, specialDays: [{ date: D1, closed: false, open: '06:00', close: '23:30', note: '' }] });
+  eq([r.cols[0], r.cols[r.cols.length - 1], r.cols.length], [480, 1350, 30]);
+});
+
 done();

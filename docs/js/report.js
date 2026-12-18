@@ -1,5 +1,5 @@
 // Số liệu báo cáo (thuần).
-import { atMs, addDays, slots, fromMs, dayWindow } from './time.js';
+import { atMs, addDays, slots, fromMs, dayWindow, daySettings } from './time.js';
 import { extraHours } from './rules.js';
 
 const MIN = 60000;
@@ -90,20 +90,26 @@ export function occupancy(visits, boxes, from, to, s, now = Infinity) {
   const { openMin, closeMin } = dayWindow(s);
   const act = boxes.filter((b) => b.active);
   const actIds = new Set(act.map((b) => b.id));
-  const parts = PARTS.map(([key, label, a, b]) => ({ key, label, fromMin: Math.max(openMin, a ?? openMin), toMin: Math.min(closeMin, b ?? closeMin), minutes: 0, capMin: 0 }))
+  // Buổi: nhãn theo giờ chung; mỗi ngày cắt theo giờ của chính ngày đó (đợt 3)
+  const parts = PARTS.map(([key, label, a, b]) => ({ key, label, a, b, fromMin: Math.max(openMin, a ?? openMin), toMin: Math.min(closeMin, b ?? closeMin), minutes: 0, capMin: 0 }))
     .filter((p) => p.toMin > p.fromMin);
-  // Sức chứa 1 box mỗi ngày (phút mở cửa đã qua)
-  const win = {};
+  // Sức chứa 1 box mỗi ngày (phút mở cửa đã qua). Ngày nghỉ không tính (không phút, không sức chứa, không lượt);
+  // ngày giờ riêng tính theo giờ riêng.
+  const win = {}, dwin = {};
+  const partOf = (p, date) => { const w = dwin[date]; return [atMs(date, Math.max(w.openMin, p.a ?? w.openMin)), atMs(date, Math.min(w.closeMin, p.b ?? w.closeMin))]; };
   const days = eachDate(from, to).map((date) => {
-    const a = atMs(date, openMin), b = Math.min(atMs(date, closeMin), now);
+    const ds = daySettings(s, date);
+    if (ds.closed) return { date, minutes: 0, capMin: 0, one: 0, closed: true };
+    const w = dwin[date] = dayWindow(ds);
+    const a = atMs(date, w.openMin), b = Math.min(atMs(date, w.closeMin), now);
     win[date] = [a, b];
     const one = b > a ? (b - a) / MIN : 0;
-    parts.forEach((p) => { p.capMin += ovMin(atMs(date, p.fromMin), atMs(date, p.toMin), a, b) * act.length; });
+    parts.forEach((p) => { const [pa, pb] = partOf(p, date); p.capMin += ovMin(pa, pb, a, b) * act.length; });
     return { date, minutes: 0, capMin: one * act.length, one };
   });
   const oneCap = days.reduce((x, d) => x + d.one, 0);
   const nDays = days.filter((d) => d.one > 0).length;
-  const byDate = Object.fromEntries(days.map((d) => [d.date, d]));
+  const byDate = Object.fromEntries(days.filter((d) => !d.closed).map((d) => [d.date, d]));
   const per = Object.fromEntries(act.map((b) => [b.id, { minutes: 0, visits: 0, veN: 0, veMin: 0 }]));
   for (const v of visits) {
     if (!used(v) || !v.inAt || !byDate[v.date] || !actIds.has(v.boxId)) continue;
@@ -111,7 +117,7 @@ export function occupancy(visits, boxes, from, to, s, now = Infinity) {
     const [a, b] = win[v.date];
     const m = ovMin(v.inAt, end, a, b);
     byDate[v.date].minutes += m;
-    parts.forEach((p) => { p.minutes += ovMin(v.inAt, end, Math.max(a, atMs(v.date, p.fromMin)), Math.min(b, atMs(v.date, p.toMin))); });
+    parts.forEach((p) => { const [pa, pb] = partOf(p, v.date); p.minutes += ovMin(v.inAt, end, Math.max(a, pa), Math.min(b, pb)); });
     const x = per[v.boxId];
     x.minutes += m; x.visits++;
     if (v.status === 've' && v.outAt) { x.veN++; x.veMin += minutesOf(v); }
@@ -135,10 +141,11 @@ export function occupancy(visits, boxes, from, to, s, now = Infinity) {
     const booked = vs.filter((v) => v.bookingId && (used(v) || v.status === 'vang'));
     const no = booked.filter((v) => v.status === 'vang');
     const minutes = no.reduce((acc, v) => {
-      const st = atMs(v.date, v.startMin ?? openMin);
+      const st = atMs(v.date, v.startMin ?? dwin[v.date].openMin);
       const mark = (v.log || []).filter((l) => /^(Tự nhả|Không đến)/.test(l.action || '')).pop();
       const end = mark && mark.at && fromMs(mark.at).date === v.date ? Math.min(mark.at, st + (v.durMin || s.holdMin) * MIN) : st + (s.lateMin || 15) * MIN;
-      return acc + ovMin(st, end, atMs(v.date, openMin), atMs(v.date, closeMin));
+      const w = dwin[v.date];
+      return acc + ovMin(st, end, atMs(v.date, w.openMin), atMs(v.date, w.closeMin));
     }, 0);
     return { booked: booked.length, count: no.length, pct: pctOf(no.length, booked.length), minutes: Math.round(minutes) };
   };
@@ -147,8 +154,8 @@ export function occupancy(visits, boxes, from, to, s, now = Infinity) {
   const total = days.reduce((a, d) => a + d.minutes, 0), cap = days.reduce((a, d) => a + d.capMin, 0);
   return {
     minutes: Math.round(total), capMin: cap, pct: pctOf(total, cap), nDays,
-    days: days.map((d) => ({ date: d.date, minutes: Math.round(d.minutes), capMin: d.capMin, pct: pctOf(d.minutes, d.capMin) })),
-    parts: parts.map((p) => ({ ...p, minutes: Math.round(p.minutes), pct: pctOf(p.minutes, p.capMin) })),
+    days: days.map((d) => ({ date: d.date, minutes: Math.round(d.minutes), capMin: d.capMin, pct: pctOf(d.minutes, d.capMin), ...(d.closed ? { closed: true } : {}) })),
+    parts: parts.map(({ a, b, ...p }) => ({ ...p, minutes: Math.round(p.minutes), pct: pctOf(p.minutes, p.capMin) })),
     boxes: boxRows, groups, lost,
   };
 }

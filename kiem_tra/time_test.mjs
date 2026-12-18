@@ -1,4 +1,5 @@
 import { t, eq, done } from './t.mjs';
+import * as tm from '../docs/js/time.js';
 import { toMin, fmtMin, dayWindow, slots, addDays, todayIso, fmtDay, atMs, fromMs, fmtDur } from '../docs/js/time.js';
 await t('toMin', () => eq(toMin('08:30'), 510));
 await t('fmtMin qua 24h', () => eq(fmtMin(1470), '00:30'));
@@ -14,4 +15,14 @@ await t('atMs giờ VN', () => eq(atMs('2026-11-19', 870), Date.UTC(2026, 10, 19
 await t('fromMs qua nửa đêm VN', () => eq(fromMs(Date.UTC(2026, 10, 19, 17, 30)), { date: '2026-11-20', min: 30 }));
 await t('fmtDur', () => eq(fmtDur(130), '2g10'));
 await t('fmtDur dưới 1 giờ', () => eq(fmtDur(45), '0g45'));
+// Đợt 3: giờ của từng ngày
+const SD = { open: '08:00', close: '23:00', holdMin: 180, specialDays: [
+  { date: '2026-12-24', closed: true, open: null, close: null, note: 'Nghỉ Noel' },
+  { date: '2026-12-25', closed: false, open: '14:00', close: '20:00', note: 'Sửa điện' },
+] };
+const pick = (x) => x && [x.open, x.close, x.closed, x.note, x.holdMin];
+await t('daySettings ngày thường: giờ chung, không nghỉ', () => eq(pick(tm.daySettings?.(SD, '2026-12-23')), ['08:00', '23:00', false, '', 180]));
+await t('daySettings ngày nghỉ: giữ giờ chung, closed + ghi chú', () => eq(pick(tm.daySettings?.(SD, '2026-12-24')), ['08:00', '23:00', true, 'Nghỉ Noel', 180]));
+await t('daySettings ngày giờ riêng', () => eq([pick(tm.daySettings?.(SD, '2026-12-25')), tm.daySettings && dayWindow(tm.daySettings(SD, '2026-12-25'))], [['14:00', '20:00', false, 'Sửa điện', 180], { openMin: 840, closeMin: 1200 }]));
+await t('daySettings thiếu specialDays', () => eq(pick(tm.daySettings?.({ open: '08:00', close: '23:00' }, '2026-12-25')), ['08:00', '23:00', false, '', undefined]));
 done();

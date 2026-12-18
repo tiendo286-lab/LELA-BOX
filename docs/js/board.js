@@ -1,5 +1,5 @@
 // Trạng thái từng box lúc này + danh sách nhắc việc (thuần).
-import { atMs, fromMs, fmtMin, fmtDur, dayWindow } from './time.js';
+import { atMs, fromMs, fmtMin, fmtDur, dayWindow, daySettings } from './time.js';
 import { holdRange, extraHours, normPhone } from './rules.js';
 
 const MIN = 60000;
@@ -61,7 +61,7 @@ export function reminders(visits, boxes, customers, now, s, orderStats = null, a
   const bn = (id) => (boxes.find((b) => b.id === id) || { name: id }).name;
   const cu = (id) => (customers || []).find((c) => c.id === id) || { name: 'Khách', phone: '' };
   const today = fromMs(now).date;
-  const { closeMin } = dayWindow(s);
+  const closeOf = (date) => dayWindow(daySettings(s, date)).closeMin;
   const hours = s.freeMin / 60;
   const out = [];
   const add = (kind, v, text) => out.push({ key: `${kind}:${v.id}`, kind, boxId: v.boxId, visitId: v.id, text });
@@ -105,7 +105,8 @@ export function reminders(visits, boxes, customers, now, s, orderStats = null, a
       .filter(({ start }) => start > now && start - now <= 15 * MIN)
       .sort((a, b) => a.start - b.start)[0];
     if (nxt) add('sap_luot', v, `${bn(v.boxId)} còn khách, ${fmtMin(nxt.x.startMin)} có khách đặt (${cu(nxt.x.customerId).name})`);
-    if (now > atMs(fromMs(v.inAt).date, closeMin)) add('quen_ve', v, `${bn(v.boxId)} chưa bấm Khách về`);
+    const inDate = fromMs(v.inAt).date;
+    if (now > atMs(inDate, closeOf(inDate))) add('quen_ve', v, `${bn(v.boxId)} chưa bấm Khách về`);
     const os = orderStats && orderStats[v.id];
     if (os && os.have < os.need && e >= (s.noOrderMin ?? 10)) add('chua_goi', v, os.have ? `${bn(v.boxId)} mới gọi ${os.have}/${os.need} món` : `${bn(v.boxId)} vào ${e} phút chưa gọi món`);
   }

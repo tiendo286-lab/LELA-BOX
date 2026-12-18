@@ -78,4 +78,10 @@ await t('calledLog / noShowsOf', () => eq(
   [board.calledLog?.(hen({ log: daGoi })), board.calledLog?.(hen()), board.noShowsOf?.(hen(), cus2), board.noShowsOf?.(hen(), customers), board.noShowsOf?.(hen({ customerId: null }), cus2)],
   [daGoi[0], null, 1, 0, 0]));
 
+// Đợt 3: quen_ve theo giờ đóng của ngày vào
+const S3 = { ...S, specialDays: [{ date: D, closed: false, open: '08:00', close: '20:00', note: '' }] };
+await t('quen_ve ngày đóng 20:00: 20:05 đã nhắc, giờ chung thì chưa', () => eq(
+  [reminders([ngoi('v1', 'b5', 1020)], boxes, customers, at(1205), S3).map((r) => r.kind).includes('quen_ve'), kinds([ngoi('v1', 'b5', 1020)], at(1205)).includes('quen_ve')],
+  [true, false]));
+
 done();

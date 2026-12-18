@@ -45,4 +45,15 @@ await t('freeBoxes', () => eq(freeBoxes(D, 840, 180, ctx([dat('v1', 'b3', 900)])
 await t('freeBoxes đếm', () => eq(freeBoxes(D, 840, 180, ctx([dat('v1', 'b3', 900)])).length, 11));
 await t('maskName che tên khách', () => eq([maskName('Minh  Anh'), maskName('Đức'), maskName(''), maskName(null)], ['M*** A**', 'Đ**', '', '']));
 
+// Đợt 3: checkBooking theo giờ của ngày đặt
+const S3 = { ...S, specialDays: [
+  { date: '2026-11-20', closed: false, open: '14:00', close: '20:00', note: '' },
+  { date: '2026-11-21', closed: false, open: '06:00', close: '23:30', note: '' },
+  { date: '2026-11-22', closed: true, open: null, close: null, note: 'Nghỉ' },
+] };
+await t('checkBooking ngày giờ riêng 14:00–20:00: 10:00 bị chặn', () => eq(checkBooking(input({ date: '2026-11-20', startMin: 600 }), ctx([], { settings: S3 })).error, 'Giờ đến phải từ 14:00 tới 19:00'));
+await t('checkBooking ngày giờ riêng: 18:30 giữ 180 → cắt còn 90 tới giờ đóng 20:00', () => { const r = checkBooking(input({ date: '2026-11-20', startMin: 1110 }), ctx([], { settings: S3 })); eq([r.error, r.durMin], [null, 90]); });
+await t('checkBooking ngày rộng hơn giờ chung 06:00–23:30: 06:00 được', () => eq(checkBooking(input({ date: '2026-11-21', startMin: 360 }), ctx([], { settings: S3 })).error, null));
+await t('checkBooking ngày nghỉ: nhân viên vẫn ghi phiếu theo giờ chung', () => eq(checkBooking(input({ date: '2026-11-22', startMin: 840 }), ctx([], { settings: S3 })).error, null));
+
 done();

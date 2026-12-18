@@ -65,4 +65,20 @@ await t('checkBooking đặt 21:00 cắt còn 120 phút', () => eq(checkBooking(
 await t('checkBooking nhân viên ghi 5 giờ → giữ tối đa 3 giờ (anh Tiến 03/12)', () => eq(checkBooking(input({ startMin: 900, durMin: 300 }), ctx([])).durMin, 180));
 await t('checkBooking sau 22:00 bị chặn', () => eq(checkBooking(input({ startMin: 1335 }), ctx([])).error, 'Giờ đến phải từ 08:00 tới 22:00'));
 
+// Đợt 3: giờ của từng ngày (D2 nghỉ, 21/11 giờ riêng 14:00–20:00, 22/11 rộng 06:00–23:30, hôm nay đóng 20:00)
+const S3 = { ...S, specialDays: [
+  { date: D, closed: false, open: '08:00', close: '20:00', note: '' },
+  { date: D2, closed: true, open: null, close: null, note: 'Nghỉ' },
+  { date: '2026-11-21', closed: false, open: '14:00', close: '20:00', note: '' },
+  { date: '2026-11-22', closed: false, open: '06:00', close: '23:30', note: '' },
+] };
+const c3 = (visits) => ctx(visits, { settings: S3 });
+const ends = (xs) => [xs[0], xs[xs.length - 1], xs.length];
+await t('onlineSlots ngày nghỉ → không có mốc', () => eq(onlineSlots(D2, c3([])), []));
+await t('onlineSlots ngày giờ riêng 14:00–20:00 → 14:00 … 19:00', () => eq(ends(onlineSlots('2026-11-21', c3([]))), [840, 1140, 21]));
+await t('onlineSlots ngày rộng 06:00–23:30 → 06:00 … 22:30', () => eq(ends(onlineSlots('2026-11-22', c3([]))), [360, 1350, 67]));
+await t('availByKind ngày đóng 20:00 không vướng lượt bắt đầu 20:00', () => eq(availByKind('2026-11-21', 1080, c3([dat('x', 'b1', 1200, 180, '2026-11-21')])).find((k) => k.floor === 1 && k.window).left, 2));
+await t('pickBox tính khoảng trống tới giờ đóng của ngày', () => eq(pickBox('2026-11-21', 1020, 60, { floor: 1, window: true }, c3([dat('y', 'b2', 1260, 180, '2026-11-21')])), 'b1'));
+await t('suggestWalkIn hôm nay đóng 20:00 → trống tới 20:00', () => eq(suggestWalkIn(c3([])).freeUntilMin, 1200));
+
 done();
