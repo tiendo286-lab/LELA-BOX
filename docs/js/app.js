@@ -33,7 +33,7 @@ const go = (hash) => { if (location.hash === hash) render(); else location.hash 
 // báo chữ dễ hiểu + tự tải lại khi mạng thông — phần chạy nằm ở index.html (window.lelaMatMang), dùng chung với
 // trường hợp chính tệp này tải hỏng. Lỗi không do mạng (lỗi máy chủ, lỗi mã) vẫn hiện như cũ.
 const NET_ERR = /dynamically imported module|module script failed|failed to fetch|networkerror|load failed/i;
-const isNetErr = (e) => NET_ERR.test(String((e && e.message) || e || ''));
+const isNetErr = (e) => (e && e.code === 'MANG') || NET_ERR.test(String((e && e.message) || e || ''));   // MANG: store/supabase.js
 const mm = () => window.lelaMatMang;   // index.html cũ còn trong bộ nhớ đệm (≤10 phút sau khi lên bản) thì chưa có
 function showNetErr(el, e) {
   console.warn('Mạng chập chờn, chưa tải được trang:', e);

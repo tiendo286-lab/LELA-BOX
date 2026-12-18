@@ -59,4 +59,62 @@ await t('setPassword khi chưa có phiên → báo hết hạn', async () => {
   try { await s.setPassword('moi123'); eq('không lỗi', 'QUYEN'); } catch (e) { eq(e.code, 'QUYEN'); }
 });
 
+// Mất mạng / máy chủ trục trặc khi ĐANG đăng nhập (anh Tiến 18/12): không coi là đã thoát, không xoá phiên.
+// Chỉ khi máy chủ trả lời TỪ CHỐI phiên cũ (4xx) mới xoá phiên và về màn đăng nhập.
+const PHIEN = 'lelabox.sb';
+const phien = (conMs) => JSON.stringify({ access_token: 'AT', refresh_token: 'RT', expires_at: Date.now() + conMs });
+const matMang = async () => { throw new TypeError('Failed to fetch'); };
+const voiPhien = async (conMs, fn) => {   // localStorage riêng có sẵn phiên đăng nhập
+  const realLS = globalThis.localStorage; globalThis.localStorage = mem();
+  globalThis.localStorage.setItem(PHIEN, phien(conMs));
+  try { await fn(createSupabaseStore({ supabaseUrl: 'https://x.supabase.co', anonKey: 'k' }), globalThis.localStorage); }
+  finally { globalThis.localStorage = realLS; }
+};
+const laMang = (e) => [e.code, /Mạng chập chờn/.test(e.message)];   // lỗi mạng: mã MANG + chữ tiếng Việt
+await t('mở web lúc mất mạng: me() báo lỗi mạng (không trả null → không hiện màn đăng nhập), phiên còn giữ', () => voiPhien(3600000, async (s, ls) => {
+  globalThis.fetch = matMang;
+  let kq = 'không lỗi';
+  try { kq = await s.me(); } catch (e) { kq = laMang(e); }
+  eq(kq, ['MANG', true]);
+  eq(JSON.parse(ls.getItem(PHIEN)).refresh_token, 'RT');
+}));
+await t('làm mới phiên lúc mất mạng: không xoá phiên; có mạng lại thì làm mới rồi chạy tiếp', () => voiPhien(10000, async (s, ls) => {
+  globalThis.fetch = matMang;
+  let kq = 'không lỗi';
+  try { await s.getSettings(); } catch (e) { kq = laMang(e); }
+  eq(kq, ['MANG', true]);
+  eq(JSON.parse(ls.getItem(PHIEN)).refresh_token, 'RT');
+  const goi = [];
+  globalThis.fetch = async (url) => {
+    goi.push(String(url).replace('https://x.supabase.co', ''));
+    if (/\/auth\/v1\/token/.test(url)) return { ok: true, status: 200, json: async () => ({ access_token: 'AT2', refresh_token: 'RT2', expires_in: 3600 }) };
+    return { ok: true, status: 200, json: async () => ({ openMin: 480 }) };
+  };
+  eq(await s.getSettings(), { openMin: 480 });
+  eq(goi, ['/auth/v1/token?grant_type=refresh_token', '/rest/v1/rpc/app_settings_get']);
+  eq(JSON.parse(ls.getItem(PHIEN)).refresh_token, 'RT2');
+}));
+await t('làm mới phiên lúc máy chủ trục trặc (503): không xoá phiên, báo máy chủ đang bận', () => voiPhien(10000, async (s, ls) => {
+  globalThis.fetch = async () => ({ ok: false, status: 503, json: async () => ({ msg: 'upstream connect' }) });
+  let kq = 'không lỗi';
+  try { await s.getSettings(); } catch (e) { kq = [e.code, /bận/.test(e.message)]; }
+  eq(kq, ['LOI', true]);
+  eq(JSON.parse(ls.getItem(PHIEN)).refresh_token, 'RT');
+}));
+await t('máy chủ từ chối phiên cũ (400) → xoá phiên, về màn đăng nhập (như cũ)', () => voiPhien(10000, async (s, ls) => {
+  globalThis.fetch = async () => ({ ok: false, status: 400, json: async () => ({ error_description: 'Invalid Refresh Token: Refresh Token Not Found' }) });
+  eq(await s.me(), null);
+  eq(ls.getItem(PHIEN), null);
+}));
+
+await t('bấm nút lúc mất mạng (khách đặt chỗ, đăng nhập, quên mật khẩu) → báo tiếng Việt, không phải "Failed to fetch"', async () => {
+  const s = createSupabaseStore({ supabaseUrl: 'https://x.supabase.co', anonKey: 'k' });
+  globalThis.fetch = matMang;
+  const kq = [];
+  for (const f of [() => s.pubInfo(), () => s.pubBook({ phone: '0912345678' }), () => s.login('a@b.vn', 'x'), () => s.recover('a@b.vn', 'x')]) {
+    try { await f(); kq.push('không lỗi'); } catch (e) { kq.push(laMang(e).join(' ')); }
+  }
+  eq(kq, ['MANG true', 'MANG true', 'MANG true', 'MANG true']);
+});
+
 done();

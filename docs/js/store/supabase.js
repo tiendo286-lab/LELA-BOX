@@ -4,6 +4,12 @@ import { StoreError } from './local.js';
 import { STATUS_LABEL } from '../rules.js';
 
 const TOKEN = 'lelabox.sb';
+// Mọi lần gọi máy chủ đi qua net(): mất mạng (trình duyệt không gửi được / không nhận được trả lời) → lỗi MANG chữ tiếng Việt,
+// thay cho "Failed to fetch" / "Load failed" của trình duyệt (anh Tiến 18/12). app.js gặp MANG lúc mở trang thì báo + tự tải lại.
+const MANG = 'Mạng chập chờn, chưa gửi được — kiểm tra mạng rồi thử lại';
+async function net(url, opts) {
+  try { return await fetch(url, opts); } catch { throw new StoreError('MANG', MANG); }
+}
 
 export function createSupabaseStore({ supabaseUrl, anonKey }) {
   const base = String(supabaseUrl || '').replace(/\/$/, '');
@@ -12,22 +18,29 @@ export function createSupabaseStore({ supabaseUrl, anonKey }) {
   const keep = (s) => { session = s; try { if (s) localStorage.setItem(TOKEN, JSON.stringify(s)); else localStorage.removeItem(TOKEN); } catch { /* chỉ nhớ trong phiên */ } };
 
   async function auth(path, body) {
-    const r = await fetch(`${base}/auth/v1/${path}`, { method: 'POST', headers: { apikey: anonKey, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await net(`${base}/auth/v1/${path}`, { method: 'POST', headers: { apikey: anonKey, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new StoreError('QUYEN', j.error_description || j.msg || 'Sai email hoặc mật khẩu');
+    if (!r.ok) { const e = new StoreError('QUYEN', j.error_description || j.msg || 'Sai email hoặc mật khẩu'); e.status = r.status; throw e; }
     keep({ access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Date.now() + (j.expires_in || 3600) * 1000 });
   }
   async function token() {
     if (!session) return null;
     if (Date.now() > session.expires_at - 60000) {
-      try { await auth('token?grant_type=refresh_token', { refresh_token: session.refresh_token }); } catch { keep(null); return null; }
+      try { await auth('token?grant_type=refresh_token', { refresh_token: session.refresh_token }); }
+      catch (e) {
+        // Chỉ bỏ phiên khi máy chủ TRẢ LỜI từ chối phiên cũ (4xx: hết hạn / bị thu hồi) → đăng nhập lại.
+        // Mất mạng (không có trả lời) hoặc máy chủ trục trặc tạm thời (5xx, 429): GIỮ phiên, lần sau làm mới lại (anh Tiến 18/12).
+        if (e.code === 'MANG') throw e;
+        if (e.status >= 400 && e.status < 500 && e.status !== 429) { keep(null); return null; }
+        throw new StoreError('LOI', 'Máy chủ đang bận, chưa làm mới được phiên đăng nhập — thử lại sau ít phút');
+      }
     }
     return session.access_token;
   }
   async function rpc(fn, args = {}) {
     const t = await token();
     if (!t) throw new StoreError('QUYEN', 'Phiên đăng nhập đã hết, đăng nhập lại');
-    const r = await fetch(`${base}/rest/v1/rpc/${fn}`, {
+    const r = await net(`${base}/rest/v1/rpc/${fn}`, {
       method: 'POST',
       headers: { apikey: anonKey, Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(args),
@@ -47,7 +60,7 @@ export function createSupabaseStore({ supabaseUrl, anonKey }) {
   }
   // Hàm công khai cho trang khách: chỉ khoá anon, không cần đăng nhập
   async function rpcAnon(fn, args = {}) {
-    const r = await fetch(`${base}/rest/v1/rpc/${fn}`, {
+    const r = await net(`${base}/rest/v1/rpc/${fn}`, {
       method: 'POST', headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify(args),
     });
     const j = await r.json().catch(() => null);
@@ -64,11 +77,13 @@ export function createSupabaseStore({ supabaseUrl, anonKey }) {
     volatile: false,
     statusLabel: STATUS_LABEL,
 
-    async me() { if (!session) return null; try { return await rpc('app_me'); } catch { return null; } },
+    // Máy chủ trả lời lỗi (phiên hết hạn, bị thu hồi…) → coi như chưa đăng nhập. Mất mạng (không có trả lời) → báo lỗi mạng,
+    // GIỮ phiên: web báo "Mạng chập chờn" rồi tự tải lại, không hiện màn đăng nhập như bị thoát (anh Tiến 18/12).
+    async me() { if (!session) return null; try { return await rpc('app_me'); } catch (e) { if (e.code === 'MANG') throw e; return null; } },
     async login(email, password) { await auth('token?grant_type=password', { email, password }); const u = await rpc('app_me'); if (!u) { keep(null); throw new StoreError('QUYEN', 'Email này chưa được Chủ gán vai trò'); } return u; },
     // Quên mật khẩu: máy chủ gửi thư có đường dẫn quay về đúng trang web này (Supabase › URL Configuration phải cho phép địa chỉ web).
     async recover(email, back) {
-      const r = await fetch(`${base}/auth/v1/recover?redirect_to=${encodeURIComponent(back)}`, { method: 'POST', headers: { apikey: anonKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
+      const r = await net(`${base}/auth/v1/recover?redirect_to=${encodeURIComponent(back)}`, { method: 'POST', headers: { apikey: anonKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
       if (r.ok) return true;
       const j = await r.json().catch(() => ({}));
       if (r.status === 429) throw new StoreError('LOI', 'Gửi thư nhiều lần quá — chờ khoảng 1 giờ rồi thử lại');
@@ -90,7 +105,7 @@ export function createSupabaseStore({ supabaseUrl, anonKey }) {
     async setPassword(pw) {
       const t = await token();
       if (!t) throw new StoreError('QUYEN', 'Đường dẫn đặt lại đã hết hạn — bấm Quên mật khẩu để lấy thư mới');
-      const r = await fetch(`${base}/auth/v1/user`, { method: 'PUT', headers: { apikey: anonKey, Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) });
+      const r = await net(`${base}/auth/v1/user`, { method: 'PUT', headers: { apikey: anonKey, Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) });
       if (r.ok) return true;
       const j = await r.json().catch(() => ({}));
       const m = String(j.msg || j.error_description || '');
@@ -98,7 +113,7 @@ export function createSupabaseStore({ supabaseUrl, anonKey }) {
       if (/at least|weak/i.test(m)) throw new StoreError('LOI', 'Mật khẩu quá ngắn hoặc quá dễ — dùng ít nhất 6 ký tự');
       throw new StoreError('LOI', m || `Không đổi được mật khẩu (${r.status})`);
     },
-    async logout() { try { const t = await token(); if (t) await fetch(`${base}/auth/v1/logout`, { method: 'POST', headers: { apikey: anonKey, Authorization: `Bearer ${t}` } }); } catch { /* bỏ qua */ } keep(null); },
+    async logout() { try { const t = await token(); if (t) await net(`${base}/auth/v1/logout`, { method: 'POST', headers: { apikey: anonKey, Authorization: `Bearer ${t}` } }); } catch { /* bỏ qua */ } keep(null); },
     listStaff: () => rpc('app_staff_list'),
     saveStaff: (u) => rpc('app_staff_save', { p: u }),
 

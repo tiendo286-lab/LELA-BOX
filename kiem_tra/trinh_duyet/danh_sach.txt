@@ -39,3 +39,7 @@ flow_mang_vao - - 2026-11-19T14:32 #/bang store=supabase&hong=js/store/supabase.
 flow_mang_vao - phone 2026-11-19T14:32 #/bang store=supabase&hong=js/store/supabase.js
 flow_mang_vao - - 2026-11-19T14:32 #/bang hong=js/ui.js
 flow_mang_vao - phone 2026-11-19T14:32 #/bang hong=js/ui.js
+flow_mang_dn - - 2026-11-19T14:32 #/khach store=supabase&gia_sb=me
+flow_mang_dn - phone 2026-11-19T14:32 #/khach store=supabase&gia_sb=me
+flow_mang_dn - - 2026-11-19T14:32 #/khach store=supabase&gia_sb=lam_moi
+flow_mang_dn - phone 2026-11-19T14:32 #/khach store=supabase&gia_sb=lam_moi

@@ -42,6 +42,22 @@ export default async function (h) {
   const up = calls.find((c) => /auth\/v1\/user/.test(c.url));
   h.check(up && up.method === 'PUT' && up.body.password === 'moi1234', 'lưu mật khẩu mới lên máy chủ');
   h.check(h.has('Đã đổi mật khẩu') && !!h.$('#f-login'), 'báo đã đổi, về màn đăng nhập');
+
+  // Mất mạng lúc bấm Đăng nhập / Gửi thư (18/12): báo tiếng Việt, không phải "Failed to fetch"
+  window.fetch = async (url, o) => { if (/supabase\.co\//.test(url)) throw new TypeError('Failed to fetch'); return realFetch(url, o); };
+  const toastMoi = async () => (await h.waitFor(() => h.$$('.toast.err').map((t) => t.textContent).join(' | '), 3000)) || '';
+  h.$$('.toast').forEach((t) => t.remove());
+  await h.fill('#f-login input[name=email]', 'chu@vi-du.local');
+  await h.fill('#f-login input[name=pw]', 'moi1234');
+  h.$('#f-login').requestSubmit(); await h.settle();
+  const t1 = await toastMoi();
+  h.check(/Mạng chập chờn/.test(t1) && !/Failed to fetch/i.test(t1), `bấm Đăng nhập lúc mất mạng → báo "Mạng chập chờn…" (thấy: ${t1})`);
+  h.check(!!h.$('#f-login'), 'vẫn ở màn đăng nhập để bấm lại');
+  h.$$('.toast').forEach((t) => t.remove());
+  await h.click('#forgot');
+  h.$('#f-forgot').requestSubmit(); await h.settle();
+  const t2 = await toastMoi();
+  h.check(/Mạng chập chờn/.test(t2) && !/Failed to fetch/i.test(t2), `gửi thư quên mật khẩu lúc mất mạng → báo "Mạng chập chờn…" (thấy: ${t2})`);
   h.noOverflow(); h.strange();
   window.fetch = realFetch;   // trả lại để bài thử gửi kết quả
 }
