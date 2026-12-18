@@ -311,20 +311,30 @@ export async function mount(outer, store) {
 
   function mountTurnstile() {
     const el = $('#dat-ts', root);
-    if (!el) return;
-    const draw = () => {
-      if (!window.turnstile || !el.isConnected) return;
-      S.token = '';
-      tsId = window.turnstile.render(el, { sitekey: config.turnstileSiteKey, language: 'vi',
-        callback: (t) => { S.token = t; renderGo(); }, 'expired-callback': () => { S.token = ''; renderGo(); } });
+    if (!el || tsId != null) return;   // đã vẽ ô vào khung này (paint() vẽ lại khung thì đặt tsId = null)
+    if (!window.turnstile) return loadTs();
+    el.textContent = '';
+    S.token = '';
+    tsId = window.turnstile.render(el, { sitekey: config.turnstileSiteKey, language: 'vi',
+      callback: (t) => { S.token = t; renderGo(); }, 'expired-callback': () => { S.token = ''; renderGo(); } });
+  }
+  // Tải ô xác nhận của Cloudflare (một lần cho cả trang). Tải hỏng (mạng chập chờn) hoặc tải "được" mà không có ô (wifi bắt
+  // đăng nhập trả trang khác) thì báo ngay trong ô và 4 giây sau tự tải lại (18/12: trước đây ô trống mãi, khách không bấm được Tiếp tục).
+  function loadTs() {
+    if (document.querySelector('script[data-ts]')) return;   // đang tải: tải xong tự vẽ
+    const s = document.createElement('script');
+    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    s.async = true; s.dataset.ts = '1';
+    const fail = () => {
+      s.remove();
+      if (!alive) return;
+      const el = $('#dat-ts', root);
+      if (el) el.innerHTML = str(html`<p class="dat-ts-note">Mạng chập chờn nên chưa hiện được ô xác nhận. Lela đang thử lại…</p>`);
+      setTimeout(() => { if (alive && S.view === 'vao') mountTurnstile(); }, 4000);
     };
-    if (window.turnstile) return draw();
-    if (!document.querySelector('script[data-ts]')) {
-      const s = document.createElement('script');
-      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-      s.async = true; s.dataset.ts = '1'; s.onload = draw;
-      document.head.appendChild(s);
-    } else setTimeout(draw, 400);
+    s.onload = () => { if (!window.turnstile) return fail(); if (alive && S.view === 'vao') mountTurnstile(); };
+    s.onerror = fail;
+    document.head.appendChild(s);
   }
   const resetTs = () => { if (needTs() && window.turnstile && tsId != null) { S.token = ''; try { window.turnstile.reset(tsId); } catch { /* bỏ qua */ } } };
 
@@ -450,6 +460,7 @@ export async function mount(outer, store) {
   on(root, 'click', '#dat-huy-ok', cancel);
   on(root, 'click', '[data-xem]', refresh);
   on(root, 'click', '[data-moi]', safe(() => startPick('moi')));
+  on(root, 'click', '[data-tai-lai]', () => location.reload());
   const onKey = (e) => { if (e.key === 'Escape' && S.ask && !S.busy) { S.ask = false; S.msg = ''; paint(); } };
   document.addEventListener('keydown', onKey);
   const onInput = (e) => {
@@ -468,8 +479,12 @@ export async function mount(outer, store) {
     if (!S.info.close) S.info.close = '23:00';
     paint();
   } catch (e) {
+    // Mất mạng: để app.js hiện khung "Mạng chập chờn" — mạng thông lại là trang tự tải lại (khung dưới không tự mở lại được).
+    // Trang chưa mở nên gỡ những gì đã gắn.
+    if (e && e.code === 'MANG') { alive = false; document.removeEventListener('keydown', onKey); document.body.classList.remove('dat-mode'); throw e; }
     root.innerHTML = str(html`<div id="dat-page" class="dat-page dat-v-vao">${brandTop()}
-      <div class="dat-body"><div class="dat-card dat-closed"><b>Chưa mở được trang đặt box</b><p>${(e && e.message) || 'Mạng chậm, tải lại trang giúp Lela nhé'}</p></div></div></div>`);
+      <div class="dat-body"><div class="dat-card dat-closed"><b>Chưa mở được trang đặt box</b><p>${(e && e.message) || 'Mạng chậm, tải lại trang giúp Lela nhé'}</p>
+        <button type="button" class="dat-btn" data-tai-lai>Tải lại trang</button></div></div></div>`);
   }
   timer = setInterval(() => tickClock().catch(() => {}), 30000);
   return () => {

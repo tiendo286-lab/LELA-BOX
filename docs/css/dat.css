@@ -41,6 +41,7 @@ body.dat-mode { background: #f8f0dc; margin: 0; }
 .dat-phone input { min-height: 56px; font-size: 20px; font-weight: 600; letter-spacing: 0.02em; padding: 0 16px; border: 2px solid var(--g); border-radius: 14px;
   background: #fff; color: var(--ink); font-variant-numeric: tabular-nums; width: 100%; }
 .dat-ts { min-height: 65px; max-width: 100%; overflow: hidden; }
+.dat-ts-note { margin: 0; padding: 10px 0; color: var(--mut); font-size: 14px; line-height: 1.45; }
 .dat-err { color: var(--red); font-size: 14px; line-height: 1.45; }
 .dat-err:empty { display: none; }
 #dat-tiep-box { display: block; }
@@ -53,6 +54,7 @@ body.dat-mode { background: #f8f0dc; margin: 0; }
 .dat-closed { gap: 8px; text-align: center; align-items: center; padding: 22px 18px; }
 .dat-closed b { font-size: 18px; color: var(--g); }
 .dat-closed p { margin: 0; color: var(--mut); font-size: 14px; line-height: 1.5; }
+.dat-closed .dat-btn { margin-top: 8px; }
 
 .dat-page .dat-tel { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 14px; border-radius: 16px; background: var(--card);
   border: 1px solid var(--line); text-decoration: none; color: var(--ink); }
