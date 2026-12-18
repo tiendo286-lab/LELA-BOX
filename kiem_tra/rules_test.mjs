@@ -1,6 +1,6 @@
 import { t, eq, done } from './t.mjs';
 import { atMs } from '../docs/js/time.js';
-import { normPhone, extraHours, suggestBoxCount, holdRange, clashes, checkBooking, checkCheckIn, freeBoxes } from '../docs/js/rules.js';
+import { normPhone, extraHours, suggestBoxCount, holdRange, clashes, checkBooking, checkCheckIn, freeBoxes, maskName } from '../docs/js/rules.js';
 
 const S = { open: '08:00', close: '23:00', holdMin: 180, freeMin: 180, graceMin: 10, lateMin: 15, perBox: 3 };
 const D = '2026-11-19';
@@ -43,4 +43,6 @@ await t('vao_canh_bao', () => {
 await t('vao_dung_phieu', () => eq(checkCheckIn('b1', ctx([dat('v1', 'b1', 600)]), 'v1'), { block: null, warn: null, alternatives: checkCheckIn('b1', ctx([dat('v1', 'b1', 600)]), 'v1').alternatives }));
 await t('freeBoxes', () => eq(freeBoxes(D, 840, 180, ctx([dat('v1', 'b3', 900)])).map((b) => b.id).includes('b3'), false));
 await t('freeBoxes đếm', () => eq(freeBoxes(D, 840, 180, ctx([dat('v1', 'b3', 900)])).length, 11));
+await t('maskName che tên khách', () => eq([maskName('Minh  Anh'), maskName('Đức'), maskName(''), maskName(null)], ['M*** A**', 'Đ**', '', '']));
+
 done();

@@ -1,7 +1,7 @@
 // Bản cắm dữ liệu CHẠY THỬ: lưu trong trình duyệt (localStorage). Cùng giao diện với store/supabase.js.
 import * as clock from '../clock.js';
 import { atMs, fromMs, addDays, fmtDur, fmtMin } from '../time.js';
-import { checkBooking, checkCheckIn, clashes, holdRange, extraHours, normPhone, STATUS_LABEL, holdMinutes, onlineSlots, availByKind, pickBox, autoActions } from '../rules.js';
+import { checkBooking, checkCheckIn, clashes, holdRange, extraHours, normPhone, STATUS_LABEL, holdMinutes, onlineSlots, availByKind, pickBox, autoActions, maskName } from '../rules.js';
 import { addSales, ensureSales, addSalesSample, orderStatsOf, SALES_DEFAULTS } from './local_ban.js';
 
 const KEY = 'lelabox.v1';
@@ -110,6 +110,33 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
     return res;
   }
 
+  // ===== Khách xem / đổi / huỷ lượt của mình (giống tệp 06 ở máy chủ) =====
+  const tickets = new Map();   // vé → { phone, exp }
+  const ticketOk = (phone, t) => { const x = t && tickets.get(t); return !!x && x.phone === phone && x.exp > clock.now(); };
+  const dm = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+  const phoneOfVisit = (v) => normPhone((st.customers.find((c) => c.id === v.customerId) || {}).phone);
+  const mineOf = (phone) => st.visits.filter((v) => v.status === 'dat' && v.customerId && phoneOfVisit(v) === phone);
+  const boxesOf = (bookingId) => st.visits.filter((x) => x.bookingId === bookingId && (x.status === 'dat' || x.status === 'ngoi')).length;
+  const tooLate = (v) => atMs(v.date, v.startMin) - 30 * MIN <= clock.now();
+  function pubBookingOf(phone, bookingId = null) {
+    const sortOf = (v) => (st.boxes.find((b) => b.id === v.boxId) || {}).sort || 0;
+    const mine = mineOf(phone).filter((v) => !bookingId || v.bookingId === bookingId)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.startMin - b.startMin || sortOf(a) - sortOf(b));
+    if (!mine.length) return null;
+    const v = mine[0], b = st.boxes.find((x) => x.id === v.boxId) || {}, c = st.customers.find((x) => x.id === v.customerId);
+    const n = boxesOf(v.bookingId), late = tooLate(v);
+    return { id: v.bookingId, date: v.date, startMin: v.startMin, durMin: v.durMin, holdTo: fmtMin(v.startMin + v.durMin), floor: b.floor || 1, window: !!b.window,
+      name: maskName(c && c.name), boxes: n, count: new Set(mineOf(phone).map((x) => x.bookingId)).size,
+      canEdit: n === 1 && !late, why: n > 1 ? 'nhieu' : late ? 'muon' : '' };
+  }
+  function pubMine(phone, bookingId, what) {
+    const v = mineOf(phone).find((x) => x.bookingId === bookingId);
+    if (!v) err('LOI', 'Không tìm thấy lượt đặt, có thể quán vừa đổi hoặc huỷ');
+    if (boxesOf(v.bookingId) > 1) err('LOI', `Lượt này giữ nhiều box, muốn ${what} vui lòng gọi hotline của quán`);
+    if (tooLate(v)) err('LOI', `Đã quá giờ tự ${what}, vui lòng gọi hotline của quán`);
+    return v;
+  }
+
   const api = {
     volatile,
     kind: 'local',
@@ -152,6 +179,53 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       sysLog(v, 'Khách tự đặt', 'Khách tự đặt qua link', `${want.floor === 2 ? 'Tầng 2' : 'Tầng 1'} · ${want.window ? 'cửa sổ' : 'thường'}`);
       st.visits.push(v); save();
       return { date, startMin, holdTo: fmtMin(startMin + durMin), floor: want.floor, window: want.window };
+    },
+    // Tra số: cấp vé 60 phút gắn với số đó (giống app_pub_lookup; bản thử không có ô Cloudflare)
+    async pubLookup(p) {
+      const phone = normPhone(p && p.phone);
+      if (phone.length < 10 || phone.length > 11) err('LOI', 'Số điện thoại chưa đúng');
+      let t = p.ticket;
+      if (!ticketOk(phone, t)) t = Array.from({ length: 4 }, () => Math.random().toString(16).slice(2, 18).padEnd(16, '0')).join('');
+      tickets.set(t, { phone, exp: clock.now() + 60 * MIN });
+      runTick();
+      return { ticket: t, booking: pubBookingOf(phone) };
+    },
+    async pubChange(p) {
+      const s = st.settings, now = clock.now(), phone = normPhone(p.phone);
+      if (!ticketOk(phone, p.ticket)) err('LOI', 'Phiên đã hết hạn, nhập lại số điện thoại');
+      if (s.onlineOn === false) err('LOI', 'Hiện quán nhận đặt qua tin nhắn');
+      runTick();
+      const v = pubMine(phone, p.bookingId, 'đổi');
+      const date = String(p.date), startMin = Number(p.startMin), start = atMs(date, startMin);
+      if (start < now) err('LOI', 'Giờ này đã qua');
+      if (start < now + 30 * MIN) err('LOI', 'Phải đặt trước ít nhất 30 phút');
+      if (date > addDays(fromMs(now).date, 6)) err('LOI', 'Chỉ đặt trước tối đa 7 ngày');
+      if (!onlineSlots(date, ctx()).includes(startMin)) err('LOI', 'Giờ này quán không nhận đặt online');
+      const b = st.boxes.find((x) => x.id === v.boxId) || {};
+      const want = { floor: Number(p.floor) === 2 ? 2 : 1, window: !!p.window };
+      if (date === v.date && startMin === v.startMin && want.floor === (b.floor || 1) && want.window === !!b.window) err('LOI', 'Chưa đổi gì so với lượt đang giữ');
+      const durMin = holdMinutes(startMin, s);
+      const boxId = pickBox(date, startMin, durMin, want, ctx({ ignoreVisitIds: [v.id] }));
+      if (!boxId) err('TRUNG', 'Vừa hết box loại này, chọn loại hoặc giờ khác');
+      const old = { date: v.date, startMin: v.startMin, holdTo: fmtMin(v.startMin + v.durMin), floor: b.floor || 1, window: !!b.window };
+      const from = `${dm(v.date)} ${fmtMin(v.startMin)} ${bname(v.boxId)}`;
+      const k = st.bookings.find((x) => x.id === v.bookingId);
+      if (k) Object.assign(k, { date, startMin, durMin, wantFloor: want.floor, wantWindow: want.window });
+      Object.assign(v, { boxId, date, startMin, durMin, wantFloor: want.floor, wantWindow: want.window });
+      sysLog(v, 'Khách tự đổi', 'Khách tự đổi qua link', `${from} → ${dm(date)} ${fmtMin(startMin)} ${bname(boxId)}`);
+      save();
+      return { old, booking: pubBookingOf(phone, v.bookingId) };
+    },
+    async pubCancel(p) {
+      const phone = normPhone(p.phone);
+      if (!ticketOk(phone, p.ticket)) err('LOI', 'Phiên đã hết hạn, nhập lại số điện thoại');
+      runTick();
+      const v = pubMine(phone, p.bookingId, 'huỷ');
+      const b = st.boxes.find((x) => x.id === v.boxId) || {};
+      v.status = 'huy';
+      sysLog(v, 'Khách tự huỷ', 'Khách tự huỷ qua link', `${dm(v.date)} ${fmtMin(v.startMin)} ${bname(v.boxId)}`);
+      save();
+      return { date: v.date, startMin: v.startMin, holdTo: fmtMin(v.startMin + v.durMin), floor: b.floor || 1, window: !!b.window };
     },
     async tick() { return runTick(); },
 

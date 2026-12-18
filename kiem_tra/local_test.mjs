@@ -166,6 +166,49 @@ await t('dồn dập → tạm dừng 30 phút rồi tự mở', async () => {
   clock.set(atMs(D, 872 + 31)); const b = await msg(() => s.pubBook(P({ phone: '0933333335', startMin: 1230, floor: 2, window: false })));
   eq([a, b], ['LOI: Đặt online đang tạm dừng, vui lòng nhắn quán', 'OK']);
 });
+// ===== Khách xem / đổi / huỷ lượt của mình (18/12, giống tệp 06) =====
+await t('pubLookup số mới: cấp vé, chưa có lượt', async () => {
+  const s = await pubStore(); const r = await s.pubLookup({ phone: '0987 654 321' });
+  eq([/^[0-9a-f]{64}$/.test(r.ticket), r.booking], [true, null]);
+});
+await t('pubLookup SĐT sai', async () => { const s = await pubStore(); eq(await msg(() => s.pubLookup({ phone: '0987' })), 'LOI: Số điện thoại chưa đúng'); });
+await t('pubLookup thấy lượt: tên che, tự đổi được', async () => {
+  const s = await pubStore(); await s.pubBook(P({ name: 'Minh Anh' }));
+  const b = (await s.pubLookup({ phone: '0987654321' })).booking;
+  eq([b.name, b.startMin, b.holdTo, b.floor, b.window, b.canEdit, b.why, b.count, 'phone' in b], ['M*** A**', 915, '18:15', 1, true, true, '', 1, false]);
+});
+await t('pubChange đổi giờ + loại, nhật ký Khách tự đổi', async () => {
+  const s = await pubStore(); await s.pubBook(P());
+  const r = await s.pubLookup({ phone: '0987654321' });
+  const x = await s.pubChange({ phone: '0987654321', ticket: r.ticket, bookingId: r.booking.id, date: D, startMin: 1200, floor: 2, window: false });
+  await s.login('u_a'); const v = (await s.snapshot(D)).visits.find((y) => y.status === 'dat');
+  eq([x.old.startMin, x.booking.startMin, x.booking.holdTo, x.booking.floor, ['b7', 'b8', 'b9', 'b10', 'b11', 'b12'].includes(v.boxId), v.log.pop().action],
+    [915, 1200, '23:00', 2, true, 'Khách tự đổi qua link']);
+});
+await t('pubChange không đổi gì / vé sai', async () => {
+  const s = await pubStore(); await s.pubBook(P());
+  const r = await s.pubLookup({ phone: '0987654321' });
+  const same = { phone: '0987654321', ticket: r.ticket, bookingId: r.booking.id, date: D, startMin: 915, floor: 1, window: true };
+  eq([await msg(() => s.pubChange(same)), await msg(() => s.pubChange({ ...same, ticket: 'a'.repeat(64), startMin: 960 }))],
+    ['LOI: Chưa đổi gì so với lượt đang giữ', 'LOI: Phiên đã hết hạn, nhập lại số điện thoại']);
+});
+await t('pubCancel huỷ, tra lại không còn lượt', async () => {
+  const s = await pubStore(); await s.pubBook(P());
+  const r = await s.pubLookup({ phone: '0987654321' });
+  const x = await s.pubCancel({ phone: '0987654321', ticket: r.ticket, bookingId: r.booking.id });
+  eq([x.startMin, (await s.pubLookup({ phone: '0987654321', ticket: r.ticket })).booking], [915, null]);
+});
+await t('pubLookup lượt 2 box → gọi quán; sát giờ → gọi quán', async () => {
+  const s = await pubStore(); await s.login('u_a');
+  await s.createBooking({ name: 'Nhóm Bạn', phone: '0911000031', tiktok: '', channel: 'tiktok', date: D, startMin: 1200, durMin: 180, people: 4, note: '', boxIds: ['b3', 'b4'] });
+  await s.createBooking({ name: 'Sát Giờ', phone: '0911000032', tiktok: '', channel: 'tiktok', date: D, startMin: 885, durMin: 180, people: 1, note: '', boxIds: ['b5'] });
+  await s.logout();
+  const a = await s.pubLookup({ phone: '0911000031' }), b = await s.pubLookup({ phone: '0911000032' });
+  eq([a.booking.why, a.booking.canEdit, b.booking.why, await msg(() => s.pubCancel({ phone: '0911000031', ticket: a.ticket, bookingId: a.booking.id })),
+    await msg(() => s.pubCancel({ phone: '0911000032', ticket: b.ticket, bookingId: b.booking.id }))],
+    ['nhieu', false, 'muon', 'LOI: Lượt này giữ nhiều box, muốn huỷ vui lòng gọi hotline của quán', 'LOI: Đã quá giờ tự huỷ, vui lòng gọi hotline của quán']);
+});
+
 await t('nhân viên ghi 5 giờ → lưu 3 giờ', async () => { const s = await fresh(); const r = await s.createBooking(B({ durMin: 300 })); eq(r.visits.map((v) => v.durMin), [180, 180]); });
 
 done();

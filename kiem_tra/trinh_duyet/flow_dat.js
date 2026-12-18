@@ -1,4 +1,4 @@
-// Trang khách tự đặt #/dat lúc 14:32 ngày 19/11 (không đăng nhập).
+// Trang khách tự đặt #/dat lúc 14:32 ngày 19/11 (không đăng nhập) — giao diện mới 18/12: nhập số trước rồi mới chọn giờ.
 // Dựng thêm: Box 1, Box 2 là cửa sổ tầng 1, cả hai có khách đặt 19:00.
 export default async function (h) {
   const L = window.__lela;
@@ -7,7 +7,7 @@ export default async function (h) {
   await L.store.createBooking({ name: 'Khách mẫu 5', phone: '0900000005', date: '2026-11-19', startMin: 1140, durMin: 180, people: 1, boxIds: ['b1', 'b2'], channel: 'tiktok' });
   await L.store.logout();
   await L.restart();
-  // Ghi lại dữ liệu trang gửi lên máy chủ; lần hỏi box trống đầu tiên giả mạng hỏng
+  // Ghi lại dữ liệu trang gửi lên máy chủ; lần hỏi box trống được chỉ định thì giả mạng hỏng
   const st = window.__lela.store, realBook = st.pubBook.bind(st), realAvail = st.pubAvail.bind(st);
   let sent = null, failOnce = false;
   st.pubBook = (p) => { sent = p; return realBook(p); };
@@ -15,15 +15,36 @@ export default async function (h) {
   await h.go('#/dat');
   await h.waitFor('#dat-page');
 
+  // ① Vào trang
   h.check(!h.$('.topbar') && !h.$('nav.tabs'), 'không có thanh nhân viên');
-  h.check(h.has('Đặt box trước, miễn phí 3 giờ đầu khi gọi đồ'), 'đầu trang đúng chữ');
+  h.check(h.$('.dat-band img')?.getAttribute('alt') === 'LELA Working Box Coffee', 'đầu trang là logo LELA Working Box Coffee');
+  h.check(h.has('Giữ box của bạn') && h.has('Mở cửa 8:00 – 23:00'), 'có lời giới thiệu + giờ mở cửa');
+  h.check(h.has('0366 928 097') && h.$('a.dat-tel')?.getAttribute('href') === 'tel:0366928097', 'có hotline 0366 928 097 bấm gọi được');
+  h.check(!h.has('Nhóm trên 3 người') && !/tiktok/i.test(h.text()) && !h.has('miễn phí 3 giờ'), 'bỏ câu nhóm trên 3 người, bỏ TikTok, bỏ giá');
+  h.check(h.has('Không gian Lela') && h.$$('.dat-strip img').length === 3, 'có 3 ảnh không gian quán');
+  h.check(!h.$('[data-day]') && !h.$('#dat-ten'), 'chưa nhập số thì chưa hiện phần chọn giờ');
+  h.check(h.$('#dat-tiep')?.disabled, 'nút Tiếp tục khoá khi chưa nhập số');
+  await h.click('[data-menu]');
+  h.check(!!h.$('.dat-lb img'), 'bấm menu → xem lớn');
+  await h.click('.dat-lb-x');
+  h.check(!h.$('.dat-lb'), 'đóng xem menu');
+  await h.fill('#dat-sdt', '0987 654');
+  h.check(h.$('#dat-tiep')?.disabled, 'số chưa đủ → vẫn khoá');
+  await h.fill('#dat-sdt', '0987 654 321');
+  h.check(!h.$('#dat-tiep')?.disabled, 'đủ số → mở nút Tiếp tục');
+  h.noOverflow('màn vào trang');
+  await h.click('#dat-tiep');
+  await h.waitFor(() => h.has('Chọn giờ và box'));
+
+  // ② Số mới → đặt lượt mới
+  h.check(h.has('Số này chưa có lượt đặt nào'), 'số mới → màn đặt mới');
+  h.check(h.$('[data-doi-so]')?.textContent.includes('0987 654 321'), 'thanh trên hiện số đã nhập + nút Đổi');
   h.check(h.$$('[data-day]').length === 7, 'có 7 ngày');
   h.check(h.$('[data-day="2026-11-19"]')?.textContent.includes('Hôm nay'), 'ngày đầu là Hôm nay');
   h.check(h.$('[data-period="1"]')?.classList.contains('on'), 'buổi Chiều mở sẵn');
   const slots = h.$$('[data-slot]').map((b) => b.textContent.trim());
   h.check(slots[0] === '15:15' && !slots.includes('15:00'), 'mốc đầu 15:15, không có 15:00 (đang ' + slots[0] + ')');
-  const go = h.$('#dat-go');
-  h.check(go && go.disabled, 'nút Đặt box khoá khi chưa chọn gì');
+  h.check(h.$('#dat-go')?.disabled, 'nút Đặt box khoá khi chưa chọn gì');
 
   await h.click('[data-period="2"]');
   failOnce = true;
@@ -33,38 +54,36 @@ export default async function (h) {
   const w1 = h.$('[data-kind="1-w"]');
   h.check(w1 && w1.disabled && w1.textContent.includes('Hết giờ này'), 'Tầng 1 cửa sổ xám lúc 19:00');
   h.check(!h.$('[data-kind="2-w"]'), 'ẩn loại không có box (tầng 2 cửa sổ)');
-  // Box 4, 5 giữ cho khách đặt 16:30 tới 19:30 → tầng 1 box thường còn Box 3, Box 6
   h.check(h.$('[data-kind="1-n"]')?.textContent.includes('Còn 2 box'), 'Tầng 1 box thường còn 2 (Box 4, 5 đang giữ tới 19:30)');
+  h.check(!!h.$('[data-kind="1-w"] img') && !!h.$('[data-kind="1-n"] img'), 'mỗi loại box có ảnh');
 
   await h.click('[data-slot="1155"]');
   await h.click('[data-kind="2-n"]');
-  h.check(h.$('#dat-go').disabled, 'chưa nhập tên / SĐT → vẫn khoá');
-  h.check(h.has('Nhập tên và số điện thoại'), 'nhắc bước còn thiếu');
+  h.check(h.$('#dat-go').disabled, 'chưa nhập tên → vẫn khoá');
+  h.check(h.has('Nhập tên của bạn'), 'nhắc bước còn thiếu');
+  h.check(!h.$('#dat-sdt'), 'không hỏi lại số điện thoại');
   await h.fill('#dat-ten', 'Minh Anh');
-  await h.fill('#dat-sdt', '0987 654 321');
   h.check(h.$('#dat-ghi')?.getAttribute('maxlength') === '200', 'có ô Ghi chú (không bắt buộc), tối đa 200 chữ');
   await h.fill('#dat-ghi', 'Cần ổ cắm');
   h.check(!h.$('#dat-go').disabled, 'đủ thông tin → nút Đặt box mở');
+  h.noOverflow('màn đặt mới');
   await h.click('#dat-go');
   await h.waitFor(() => h.has('Đặt box thành công'));
   h.check(h.has('Đặt box thành công'), 'thấy Đặt box thành công');
-  h.check(sent && sent.note === 'Cần ổ cắm', 'gửi kèm ghi chú của khách');
-  h.check(sent && 'captcha' in sent && !('token' in sent), 'gửi mã xác nhận đúng tên trường captcha (máy chủ đọc captcha)');
-  h.check(/Giữ box tới\s*22:15/.test(h.text()), 'Giữ box tới 22:15');
+  h.check(sent && sent.note === 'Cần ổ cắm' && sent.phone === '0987654321', 'gửi kèm ghi chú + số đã nhập');
+  h.check(sent && /^[0-9a-f]{64}$/.test(sent.ticket || ''), 'gửi vé lấy lúc tra số (không bắt tích lại ô xác nhận)');
+  h.check(/Giữ tới\s*22:15/.test(h.text()), 'Giữ tới 22:15');
   h.check(/Box\s*Tầng 2 · box thường/.test(h.text()), 'ghi Tầng 2 · box thường');
   h.check(h.has('Lela Working Box Coffee xin phép các bạn chỉ giữ chỗ trong vòng 15 phút. Nếu có thay đổi thời gian trong quá trình nhận box, vui lòng liên hệ hotline của quán.'), 'đúng câu Lưu ý');
   h.noOverflow('màn thành công');
 
-  await h.clickText('Đặt thêm cho người khác');
-  await h.click('[data-period="2"]');
-  await h.click('[data-slot="1200"]');
-  await h.click('[data-kind="1-n"]');
-  await h.fill('#dat-ten', 'Minh Anh');
-  await h.fill('#dat-sdt', '0987654321');
-  await h.click('#dat-go');
-  await h.waitFor(() => h.has('Số này đã có lượt đặt'));
-  h.check(h.has('Số này đã có lượt đặt'), 'cùng SĐT → báo đã có lượt đặt');
-  h.check(!h.has('Đặt box thành công'), 'không sang màn thành công');
+  // Xem lại lượt vừa đặt
+  await h.clickText('Xem, đổi hoặc huỷ lượt này');
+  await h.waitFor(() => h.has('Chào '));
+  h.check(h.has('Chào M*** A**'), 'tên che bớt M*** A**');
+  h.check(h.has('0987 *** 321'), 'số điện thoại che giữa');
+  h.check(!h.has('Minh Anh'), 'không lộ tên đầy đủ');
+  h.check(!!h.$('[data-doi]') && !!h.$('[data-huy]'), 'có nút Đổi và Huỷ');
 
   const snap = await window.__lela.store.snapshot('2026-11-19');   // store mới sau restart
   const mine = snap.visits.filter((v) => v.status === 'dat' && v.startMin === 1155);

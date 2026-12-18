@@ -35,14 +35,16 @@ export default async function (h) {
 
   // Trang khách: số đếm theo cài đặt mới
   await h.go('#/dat');
-  await h.waitFor('#dat-page');
+  await h.waitFor('#dat-sdt');
+  await h.fill('#dat-sdt', '0912345678');   // trang mới (18/12): nhập số trước rồi mới chọn giờ
+  await h.click('#dat-tiep');
+  await h.waitFor('[data-day]');
   await h.click('[data-period="2"]');
   await h.click('[data-slot="1200"]');
   h.check(h.$('[data-kind="2-w"]')?.textContent.includes('Còn 1 box'), 'Tầng 2 cửa sổ còn 1 box (Box 8)');
   h.check(h.$('[data-kind="2-n"]')?.textContent.includes('Còn 5 box'), 'Tầng 2 thường còn 5 box (có Box 3, Box 12 tạm ngừng)');
   await h.click('[data-kind="2-w"]');
   await h.fill('#dat-ten', 'Thu');
-  await h.fill('#dat-sdt', '0912345678');
   await h.fill('#dat-ghi', 'Đi 2 người, cần ổ cắm');
   await h.click('#dat-go');
   await h.waitFor(() => h.has('Đặt box thành công'));
@@ -60,8 +62,8 @@ export default async function (h) {
   await h.click('[data-act="save-online"]');
   await h.go('#/dat');
   await h.waitFor('#dat-page');
-  h.check(h.has('Hiện quán nhận đặt qua tin nhắn') && !h.$('#dat-go'), 'tắt → trang khách báo nhắn quán');
-  h.check(h.has('0901 234 567') && !!h.$('.dat-closed .dat-closed-ic'), 'màn tắt đặt có biểu tượng + hotline');
+  h.check(h.has('Hiện quán nhận đặt qua hotline') && !h.$('#dat-sdt') && !h.$('#dat-go'), 'tắt → trang khách chỉ còn hotline, không có ô số điện thoại');
+  h.check(h.has('0901 234 567') && h.$('a.dat-tel')?.getAttribute('href') === 'tel:0901234567', 'màn tắt đặt có hotline bấm gọi được');
   await h.go('#/cai-dat');
   h.noOverflow(); h.strange();
 }

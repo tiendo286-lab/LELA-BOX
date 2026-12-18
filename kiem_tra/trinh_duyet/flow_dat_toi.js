@@ -2,6 +2,9 @@
 export default async function (h) {
   await h.go('#/dat');
   await h.waitFor('#dat-page');
+  await h.fill('#dat-sdt', '0987111222');
+  await h.click('#dat-tiep');
+  await h.waitFor('[data-day]');
   h.check(!h.$('[data-day="2026-11-19"]'), 'ẩn Hôm nay khi hết mốc');
   h.check(h.$('[data-day="2026-11-20"]')?.classList.contains('on'), 'chọn sẵn Ngày mai');
   h.check(h.$('[data-period="0"]')?.classList.contains('on'), 'mở sẵn buổi Sáng');

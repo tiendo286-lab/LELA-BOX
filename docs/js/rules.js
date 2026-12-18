@@ -10,6 +10,11 @@ export function normPhone(s) {
   return d;
 }
 
+// Che tên khách cho trang công khai: "Minh Anh" → "M*** A**" (giống app__mask_name ở máy chủ)
+export function maskName(s) {
+  return String(s || '').trim().split(/\s+/).filter(Boolean).map((w) => { const a = Array.from(w); return a[0] + '*'.repeat(a.length - 1); }).join(' ');
+}
+
 // Giờ tính thêm: cho phép graceMin sau giờ miễn phí, quá thì làm tròn lên từng giờ tính từ mốc miễn phí
 export function extraHours(minutes, s) {
   if (minutes <= s.freeMin + s.graceMin) return 0;
