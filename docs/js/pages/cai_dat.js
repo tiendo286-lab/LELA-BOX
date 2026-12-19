@@ -99,10 +99,11 @@ export default async function render(root, ctx) {
         <span class="nghi-acts"><button type="button" data-act="nghi-edit">Sửa</button><button type="button" data-act="nghi-del">Xoá</button></span>
       </div>`)}` : html`<p class="muted small">Chưa có ngày nào: mọi ngày theo giờ mở cửa ở trên.</p>`);
   }
-  // Lượt đặt nằm ngoài giờ mới: chỉ liệt kê để gọi khách (web không tự huỷ / đổi)
-  function showAffected(date, list) {
+  // Lượt đặt nằm ngoài giờ mới: chỉ liệt kê để gọi khách (web không tự huỷ / đổi).
+  // Chữ báo đã lưu / đã bỏ nằm ngay đầu khung, không bật dòng báo nổi (trên điện thoại dòng báo đè lên cuối khung)
+  function showAffected(list, done) {
     const { el } = openSheet(`Ngày này đang có ${list.length} lượt đặt`, html`
-      <p><b>${fmtDay(date)}</b></p>
+      <p>${done}</p>
       <ul class="nghi-anh-list">${list.map((a) => html`<li><b>${fmtMin(a.startMin)}</b> · ${a.box || ''} · ${a.name || 'Khách'}${a.phone ? html` · <a href="tel:${a.phone}">${fmtPhone(a.phone)}</a>` : ''}</li>`)}</ul>
       <p class="muted">Web không tự huỷ hay đổi lượt nào, gọi báo khách giúp quán.</p>`);
     el.id = 'nghi-anh';
@@ -132,8 +133,9 @@ export default async function render(root, ctx) {
       btn.disabled = true; $('#nghi-err', f).textContent = '';
       try {
         const r = await store.saveSpecialDay(p);
-        close(); keep(r.days); drawNghi(); toast(`Đã lưu ${fmtDay(p.date)}`);
-        if (r.affected && r.affected.length) showAffected(p.date, r.affected);
+        close(); keep(r.days); drawNghi();
+        if (r.affected && r.affected.length) showAffected(r.affected, html`Đã lưu <b>${fmtDay(p.date)}</b>.`);
+        else toast(`Đã lưu ${fmtDay(p.date)}`);
       } catch (err) { $('#nghi-err', f).textContent = (err && err.message) || 'Có lỗi, thử lại'; btn.disabled = false; }
     });
   }
@@ -146,8 +148,9 @@ export default async function render(root, ctx) {
     b.disabled = true;
     try {
       const r = await store.deleteSpecialDay(date);
-      keep(r.days); drawNghi(); toast(`Đã xoá ${fmtDay(date)}`);
-      if (r.affected && r.affected.length) showAffected(date, r.affected);
+      keep(r.days); drawNghi();
+      if (r.affected && r.affected.length) showAffected(r.affected, html`Đã bỏ ngày riêng <b>${fmtDay(date)}</b>, ngày này theo giờ mở cửa chung.`);
+      else toast(`Đã xoá ${fmtDay(date)}`);
     } catch (err) { b.disabled = false; showError(err); }
   });
 

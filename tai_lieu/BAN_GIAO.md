@@ -1,6 +1,6 @@
 # Bàn giao — web quản lý box Lela
 
-Cập nhật: 19/12/2026 — **trang quản lý: Danh sách khách sắp đến trên Bảng box (đợt 1/3 của 4 việc anh chốt 18/12) lên web 2026.12.19.1; bản 2026.12.19.2 sửa bấm đúp nút Khách vào ở Danh sách; đợt 2 (trang Khách có sẵn 3 danh sách + nhắc gọi xác nhận khách từng không đến) lên web 2026.12.19.3 + tệp 07; đợt 3 (ngày nghỉ, giờ riêng) lên web 2026.12.19.4 + tệp 08 — xong cả 4 việc anh chốt 18/12.** 18/12/2026 — **trang khách `#/dat` giao diện mới (nhập số trước, tự đổi / tự huỷ) đã lên web 2026.12.18.2 + tệp 06;** tối 18/12 mất mạng lúc mở trang thì báo dễ hiểu + tự tải lại (web 2026.12.18.5), mất mạng không còn làm bị thoát đăng nhập (web 2026.12.18.6), trang khách mất mạng lúc mở / ô "Tôi không phải máy" tải hỏng thì tự mở lại (web 2026.12.18.7); 23:21 đã xoá mọi lượt đặt + lượt ngồi thử, 23:24 xoá cả 26 khách thử — máy chủ sạch, chỉ còn box + cài đặt + tài khoản (bản sao ở `sao_luu`). (03/12: đặt chỗ + bảng box theo giờ.)
+Cập nhật: 19/12/2026 — **trang quản lý: Danh sách khách sắp đến trên Bảng box (đợt 1/3 của 4 việc anh chốt 18/12) lên web 2026.12.19.1; bản 2026.12.19.2 sửa bấm đúp nút Khách vào ở Danh sách; đợt 2 (trang Khách có sẵn 3 danh sách + nhắc gọi xác nhận khách từng không đến) lên web 2026.12.19.3 + tệp 07; đợt 3 (ngày nghỉ, giờ riêng) lên web 2026.12.19.4 + tệp 08 — xong cả 4 việc anh chốt 18/12; bản 2026.12.19.5 sửa 3 lỗi hiển thị nhỏ của đợt 3 (anh "Sửa luôn"): khung gọi khách báo Đã lưu / Đã bỏ ngày riêng ngay trong khung (không bật dòng báo nổi đè lên trên điện thoại); trang khách: các ngày nghỉ liền nhau cùng ghi chú gộp một dòng ("Nghỉ 19/11 – 25/11: Nghỉ Tết"), dòng sát nhau; cả 7 ngày nghỉ thì báo "Quán nghỉ cả 7 ngày tới" + nút gọi hotline, bỏ phần chọn box, thanh dưới báo "Quán nghỉ ngày này".** 18/12/2026 — **trang khách `#/dat` giao diện mới (nhập số trước, tự đổi / tự huỷ) đã lên web 2026.12.18.2 + tệp 06;** tối 18/12 mất mạng lúc mở trang thì báo dễ hiểu + tự tải lại (web 2026.12.18.5), mất mạng không còn làm bị thoát đăng nhập (web 2026.12.18.6), trang khách mất mạng lúc mở / ô "Tôi không phải máy" tải hỏng thì tự mở lại (web 2026.12.18.7); 23:21 đã xoá mọi lượt đặt + lượt ngồi thử, 23:24 xoá cả 26 khách thử — máy chủ sạch, chỉ còn box + cài đặt + tài khoản (bản sao ở `sao_luu`). (03/12: đặt chỗ + bảng box theo giờ.)
 
 ## Tình trạng (03/12/2026)
 
@@ -59,9 +59,7 @@ Cập nhật: 19/12/2026 — **trang quản lý: Danh sách khách sắp đến 
 
 ## Lỗi nhỏ còn để lại (chưa sửa)
 
-Đợt 3 ngày nghỉ, giờ riêng (19/12):
-- Điện thoại: dòng báo "Đã lưu …" che dòng cuối khung "Ngày này đang có N lượt đặt" vài giây (tự tắt).
-- Trang khách: 2 dòng "Nghỉ D/M: …" liền nhau cách hơi rộng; cả 7 ngày đều nghỉ thì hiện thêm "Quán chưa mở box nào để đặt".
+Đợt 3 ngày nghỉ, giờ riêng (19/12; 3 lỗi hiển thị đã sửa ở bản 2026.12.19.5):
 - Bảng cao điểm vẫn đếm ngày nghỉ vào mẫu số (tháng có ngày nghỉ thì thứ đó thấp hơn thật một chút); đặt HÔM NAY là nghỉ khi đã có khách thì công suất hôm đó không vào báo cáo (số lượt vẫn đếm) — nghỉ giữa ngày nên dùng giờ riêng.
 - Khung lượt cần gọi khi lưu ngày nghỉ: phiếu 2 box ghi 2 dòng cùng số điện thoại.
 

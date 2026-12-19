@@ -43,6 +43,10 @@ export default async function (h) {
   const a1 = await h.waitFor('#nghi-anh'), a1t = (a1?.textContent || '').replace(/\s+/g, ' ');
   h.check(!!a1 && a1t.includes('Ngày này đang có 1 lượt đặt') && a1t.includes('10:00') && a1t.includes('Box 1') && !!a1.querySelector('a[href="tel:0900000003"]'),
     'ngày nghỉ có lượt mẫu 10:00: khung gọi khách (' + a1t.slice(0, 120) + ')');
+  // Lưu xong mà có lượt cần gọi: chữ Đã lưu nằm ngay trong khung, không bật dòng báo nổi (trên điện thoại dòng báo đè lên cuối khung)
+  const toastOf = (s) => h.$$('#toasts .toast').filter((t) => t.textContent.includes(s));
+  h.check(a1t.includes('Đã lưu Thứ 6, 20/11') && !toastOf('20/11').length,
+    'có lượt cần gọi: chữ Đã lưu trong khung, không bật dòng báo nổi đè lên khung (' + toastOf('20/11').length + ' dòng báo)');
   await h.click('#nghi-anh [data-act="close"]');
 
   // 2. Ngày kia mở 14:00–20:00, sửa thành 15:00 (ô ngày khoá khi sửa)
@@ -91,6 +95,7 @@ export default async function (h) {
   h.check(!!anh && at.includes('Ngày này đang có 1 lượt đặt') && at.includes('Web không tự huỷ hay đổi lượt nào, gọi báo khách giúp quán.'), 'khung lượt bị ảnh hưởng: đúng câu (' + at.slice(0, 160) + ')');
   h.check(at.includes('10:00') && at.includes('Box 3') && at.includes('Khách sáng thử') && !!anh?.querySelector('a[href="tel:0900000088"]'), 'dòng lượt: 10:00 · Box 3 · tên · số bấm gọi');
   h.check(!!row(T3) && rowText(T3).includes('Mở 12:00 – 22:00'), 'ngày giờ riêng đã lưu dù có lượt bị ảnh hưởng');
+  h.check(at.includes('Đã lưu') && !toastOf('22/11').length, 'khung gọi khách (giờ riêng): chữ Đã lưu trong khung, không bật dòng báo nổi');
   h.noOverflow('(khung gọi khách)'); h.strange();
   await h.click('#nghi-anh [data-act="close"]');
   h.check(!h.$('#nghi-anh'), 'đóng khung gọi khách');
@@ -106,6 +111,20 @@ export default async function (h) {
   await h.waitFor(() => !row(T1));
   h.check(!row(T1) && !!row(T2), 'xoá ngày mai: dòng mất, ngày kia còn');
   h.check(!((await store.getSettings()).specialDays || []).some((d) => d.date === T1), 'đã xoá trong kho');
+
+  // 5b. Xoá ngày riêng mở sớm 06:00 có lượt 06:30 (ngoài giờ chung 08:00): khung gọi khách báo đã bỏ ngày riêng ngay trong khung, không bật dòng báo nổi
+  const T4 = '2026-11-23';
+  await store.saveSpecialDay({ date: T4, closed: false, open: '06:00', close: '23:00', note: '' });
+  await store.createBooking({ date: T4, startMin: 390, durMin: 120, boxIds: ['b4'], people: 1, name: 'Khách sớm thử', phone: '0900000077', channel: 'tiktok', note: '' });
+  await h.go('#/bang'); await h.go('#/cai-dat');
+  await h.waitFor(() => row(T4));
+  await h.click(row(T4)?.querySelector('[data-act="nghi-del"]'));
+  const a5 = await h.waitFor('#nghi-anh'), a5t = (a5?.textContent || '').replace(/\s+/g, ' ');
+  h.check(!!a5 && a5t.includes('Đã bỏ ngày riêng') && a5t.includes('06:30') && !toastOf('23/11').length,
+    'xoá ngày riêng có lượt ngoài giờ chung: khung gọi khách báo đã bỏ, không bật dòng báo nổi (' + a5t.slice(0, 140) + ')');
+  h.check(!row(T4), 'xoá xong: dòng 23/11 mất');
+  h.noOverflow('(khung gọi khách khi xoá)'); h.strange();
+  await h.click('#nghi-anh [data-act="close"]');
 
   // 6. Ngày đã qua: không hiện ở thẻ, kho vẫn giữ (báo cáo còn dùng)
   clock.set(time.atMs('2026-11-17', 600));

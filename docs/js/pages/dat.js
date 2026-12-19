@@ -70,6 +70,8 @@ export async function mount(outer, store) {
   };
   // Ngày tự chọn: bỏ qua ngày nghỉ / ngày hết mốc giờ
   const openDays = () => days().filter((x) => !x.closed && slotsOf(x.d).length);
+  // Cả 7 ngày đều nghỉ: ngày đang chọn nghỉ và không còn ngày nào mở
+  const offAll = () => isClosed(S.date) && !openDays().length;
   const rel = (iso) => (iso === S.info.today ? 'Hôm nay' : iso === addDays(S.info.today, 1) ? 'Ngày mai' : '');
   const dateLong = (iso) => `${rel(iso) || DOW_FULL[dowOf(iso)]}, ${dayNum(iso)}`;
   const dateShort = (iso) => `${rel(iso) || DOW[dowOf(iso)]} ${dayNum(iso)}`;
@@ -79,7 +81,7 @@ export async function mount(outer, store) {
   // Đã có vé của đúng số này (vd quay lại từ màn sau) thì không phải tích lại
   const needToken = () => needTs() && !(S.ticket && phoneDigits(S.phone) === S.ph);
   const unchanged = () => { const b = S.booking; return !!b && S.date === b.date && S.slot === b.startMin && S.kind === kindKey(b); };
-  const missing = () => (S.slot == null ? 'Chọn giờ đến' : !S.kind ? 'Chọn box'
+  const missing = () => (isClosed(S.date) ? 'Quán nghỉ ngày này' : S.slot == null ? 'Chọn giờ đến' : !S.kind ? 'Chọn box'
     : S.view === 'moi' && !S.name.trim() ? 'Nhập tên của bạn' : S.view === 'doi' && unchanged() ? 'Chọn ngày, giờ hoặc box mới' : '');
 
   async function loadAvail() {
@@ -162,6 +164,15 @@ export async function mount(outer, store) {
     const sl = slotsOf(S.date), [, pa, pb] = PERIODS[S.period];
     const times = sl.filter((m) => m >= pa && m < pb);
     const ds = days(), di = dayInfo(S.date);
+    // Ngày nghỉ có ghi chú: các ngày liền nhau cùng ghi chú gộp một dòng (vd nghỉ Tết: "Nghỉ 16/02 – 20/02: Nghỉ Tết")
+    const nghi = [];
+    for (const x of ds.filter((y) => y.closed && y.note)) {
+      const last = nghi[nghi.length - 1];
+      if (last && last.note === x.note && addDays(last.to, 1) === x.d) last.to = x.d;
+      else nghi.push({ from: x.d, to: x.d, note: x.note });
+    }
+    // Cả 7 ngày đều nghỉ: không bảo "chọn ngày khác", không hiện phần chọn box (thay bằng nút gọi hotline)
+    const allOff = offAll();
     // Ngày đang chọn mở giờ riêng (khác giờ chung hoặc có ghi chú)
     const gio = di && !di.closed && (di.open !== S.info.open || di.close !== S.info.close || di.note) ? di : null;
     const w = dayWindow(daySettings(ctxOf().settings, S.date));
@@ -172,17 +183,17 @@ export async function mount(outer, store) {
       <div class="dat-card">
         <section><div class="dat-lab">Ngày${nw}</div>
           <div class="dat-row">${ds.map((x) => html`<button type="button" class="dat-day ${x.d === S.date ? 'on' : ''} ${x.closed ? 'nghi' : ''}" data-day="${x.d}" ${raw(x.closed ? 'disabled' : '')}><span>${x.label}</span><b>${dayNum(x.d)}</b>${x.closed ? html`<small>Nghỉ</small>` : ''}</button>`)}</div>
-          ${ds.filter((x) => x.closed && x.note).map((x) => html`<div class="dat-nghi">Nghỉ ${dayNum(x.d)}: ${x.note}</div>`)}
+          ${nghi.length ? html`<div class="dat-nghi-list">${nghi.map((g) => html`<div class="dat-nghi">Nghỉ ${dayNum(g.from)}${g.to !== g.from ? ` – ${dayNum(g.to)}` : ''}: ${g.note}</div>`)}</div>` : ''}
           ${gio ? html`<div class="dat-gio-rieng">Ngày này mở <b>${hm(gio.open)} – ${hm(gio.close)}</b>${gio.note ? html` · ${gio.note}` : ''}</div>` : ''}
         </section>
         <section><div class="dat-lab-row"><div class="dat-lab">Giờ đến${nw}</div>
           <div class="dat-seg">${PERIODS.map(([lab], i) => html`<button type="button" class="${i === S.period ? 'on' : ''}" data-period="${i}">${lab}</button>`)}</div></div>
           ${times.length
             ? html`<div class="dat-row dat-times">${times.map((m) => html`<button type="button" class="dat-time ${m === S.slot ? 'on' : ''}" data-slot="${m}">${fmtMin(m)}</button>`)}</div>`
-            : html`<div class="dat-empty">${!sl.length && isClosed(S.date) ? 'Quán nghỉ ngày này, chọn ngày khác.' : notOpen ? 'Buổi này quán không mở, chọn buổi khác.' : 'Buổi này đã qua giờ đặt, chọn buổi khác.'}</div>`}
+            : html`<div class="dat-empty">${allOff ? 'Quán nghỉ cả 7 ngày tới, bạn gọi hotline của quán giúp Lela nhé.' : !sl.length && isClosed(S.date) ? 'Quán nghỉ ngày này, chọn ngày khác.' : notOpen ? 'Buổi này quán không mở, chọn buổi khác.' : 'Buổi này đã qua giờ đặt, chọn buổi khác.'}</div>`}
         </section>
       </div>
-      <div class="dat-card">
+      ${isClosed(S.date) ? (allOff ? telHtml('Hotline quán') : '') : html`<div class="dat-card">
         <section><div class="dat-lab">Chọn box <span>· tối đa 3 người</span></div>
           ${floors.length ? floors.map((x) => html`<div class="dat-floor"><div class="dat-fno"><span>Tầng</span><b>${x.f}</b></div>
             ${x.kinds.map((k) => {
@@ -193,7 +204,7 @@ export async function mount(outer, store) {
                 <span class="dat-kind-tx"><b>${k.window ? 'Cửa sổ' : 'Box thường'}</b><span>${note}</span></span></button>`;
             })}</div>`) : html`<div class="dat-empty">Quán chưa mở box nào để đặt.</div>`}
         </section>
-      </div>`;
+      </div>`}`;
   }
   function barHtml() {
     const m = missing(), k = S.avail.find((x) => kindKey(x) === S.kind);

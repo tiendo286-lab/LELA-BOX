@@ -93,4 +93,28 @@ export default async function (h) {
   const ly = (h.$('.dat-luu-y')?.textContent || '').replace(/\s+/g, ' ').trim();
   h.check(ly === 'Ngày này quán nghỉ (Sửa điện). Bạn đổi sang ngày khác hoặc huỷ giúp Lela nhé.', 'lượt đặt rơi vào ngày nghỉ: màn lượt của khách báo quán nghỉ (' + ly + ')');
   h.noOverflow('(lượt rơi vào ngày nghỉ)'); h.strange();
+
+  // 7. Hai ngày nghỉ có ghi chú (20/11 Nghỉ Tết, 23/11 Sửa điện): 2 dòng "Nghỉ …" sát nhau thành một khối, không cách rộng
+  await window.__lela.restart();
+  await enter('0911 222 444');
+  const nl = h.$$('.dat-nghi');
+  const gap = nl.length === 2 ? Math.round(nl[1].getBoundingClientRect().top - nl[0].getBoundingClientRect().bottom) : null;
+  h.check(nl.length === 2 && gap !== null && gap <= 4, '2 dòng ngày nghỉ liền nhau sát nhau (cách ' + gap + 'px: ' + nl.map((x) => x.textContent.replace(/\s+/g, ' ').trim()).join(' | ') + ')');
+  h.noOverflow('(2 dòng ngày nghỉ)'); h.strange();
+
+  // 8. Cả 7 ngày đều nghỉ: không hiện chọn box / "Quán chưa mở box nào để đặt" (sai: quán có box), không bảo chọn ngày khác; báo nghỉ cả 7 ngày + hotline
+  const { addDays } = await import('/js/time.js');
+  await asChu(async (s) => { for (let i = 0; i < 7; i++) await s.saveSpecialDay({ date: addDays(T, i), closed: true, note: 'Nghỉ Tết' }); });
+  await window.__lela.restart();
+  await enter('0911 222 555');
+  const chips = h.$$('.dat-day');
+  h.check(chips.length === 7 && chips.every((b) => b.classList.contains('nghi')), 'cả 7 thẻ ngày đều Nghỉ (' + chips.length + ' thẻ)');
+  h.check(!h.has('Quán chưa mở box nào để đặt') && !h.$('[data-kind]'), 'cả 7 ngày nghỉ: không hiện phần chọn box / câu "Quán chưa mở box nào để đặt"');
+  h.check(h.has('Quán nghỉ cả 7 ngày tới') && !h.has('chọn ngày khác') && !!h.$('.dat-tel'), 'báo quán nghỉ cả 7 ngày tới + nút gọi hotline, không bảo chọn ngày khác');
+  // Nhiều ngày nghỉ liền nhau cùng ghi chú (vd nghỉ Tết): gộp một dòng, không lặp 7 dòng giống nhau
+  const nl8 = h.$$('.dat-nghi').map((x) => x.textContent.replace(/\s+/g, ' ').trim());
+  h.check(nl8.length === 1 && nl8[0] === 'Nghỉ 19/11 – 25/11: Nghỉ Tết', '7 ngày nghỉ cùng ghi chú gộp một dòng (' + nl8.join(' | ') + ')');
+  const bar8 = (h.$('#dat-bar')?.textContent || '').replace(/\s+/g, ' ');
+  h.check(bar8.includes('Quán nghỉ ngày này') && !bar8.includes('Chọn giờ đến') && !!h.$('#dat-go')?.disabled, 'thanh dưới: báo Quán nghỉ ngày này (không bảo Chọn giờ đến), nút Đặt box khoá (' + bar8.trim() + ')');
+  h.noOverflow('(cả 7 ngày nghỉ)'); h.strange();
 }
