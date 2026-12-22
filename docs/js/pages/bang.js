@@ -37,11 +37,11 @@ export default async function render(root, ctx) {
     <div class="bb-top"><h2 class="bb-sum" id="bb-sum"></h2><div class="bb-days" id="bb-days"></div>
       <div class="bb-acts"><button type="button" id="btn-walk" class="bb-walk"></button><button type="button" id="btn-new" class="primary">+ Ghi phiếu</button></div></div>
     <div class="day-note" id="day-note" hidden></div>
-    <div class="bb-view"><span class="seg2" id="bb-view"><button type="button" data-view="grid">Bảng giờ</button><button type="button" data-view="list">Danh sách</button></span></div>
-    <div class="bb-card"><div class="bb-range" id="bb-range" hidden></div><div class="grid-scroll"><div class="tl" id="tl"></div></div>
+    <div class="bb-view"><span class="seg2" id="bb-view"><button type="button" data-view="grid" class="${view === 'grid' ? 'on' : ''}">Bảng giờ</button><button type="button" data-view="list" class="${view === 'list' ? 'on' : ''}">Danh sách</button></span></div>
+    <div class="bb-card" ${view === 'list' ? 'hidden' : ''}><div class="bb-range" id="bb-range" hidden></div><div class="grid-scroll"><div class="tl" id="tl"></div></div>
       <div class="bb-legend">${LEGEND.map(([k, t]) => html`<span><i class="sw k-${k}"></i>${t}</span>`)}<span class="lg-today"><i class="sw sw-now"></i>Bây giờ</span></div></div>
-    <div class="bb-list" id="bb-list" hidden></div>
-    <p class="muted small" id="bb-help">${HELP}</p></div>`);
+    <div class="bb-list" id="bb-list" ${view === 'list' ? '' : 'hidden'}><p class="up-empty">Đang tải…</p></div>
+    <p class="muted small" id="bb-help">${view === 'list' ? LIST_HELP : HELP}</p></div>`);
 
   const cust = (id) => snap.customers.find((c) => c.id === id) || (live0 && live0.customers.find((c) => c.id === id));
   const who = (v) => (v.customerId ? (cust(v.customerId) || {}).name : v.guestName) || 'Khách lẻ';
@@ -184,9 +184,11 @@ export default async function render(root, ctx) {
   // Vẽ Bảng giờ hoặc Danh sách (phần kia ẩn; Bảng giờ chỉ vẽ khi đang hiện để đo đúng chiều rộng)
   function drawView() {
     const isList = view === 'list';
+    // Chưa tải xong lần đầu: chỉ đổi nút sáng, phần còn lại vẽ khi số liệu về (draw gọi lại drawView)
+    root.querySelectorAll('#bb-view [data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
+    if (!snap) return;
     $('.bb-card', root).hidden = isList;
     $('#bb-list', root).hidden = !isList;
-    root.querySelectorAll('#bb-view [data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
     $('#bb-view [data-view="list"]', root).textContent = `Danh sách (${waiting().length})`;
     $('#bb-help', root).textContent = isList ? LIST_HELP : date < today() ? PAST_HELP : HELP;
     if (isList) drawList(); else drawGrid();

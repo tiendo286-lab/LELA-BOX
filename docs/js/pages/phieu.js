@@ -29,6 +29,8 @@ export async function openBooking(ctx, opts = {}) {
     const list = slots(ds, 15).filter((m) => m <= dayWindow(ds).closeMin - 60).filter((m) => d !== today || m > nowMin || m === own);
     return own != null && !list.includes(own) ? [...list, own].sort((a, b) => a - b) : list; };
   const days = Array.from({ length: 7 }, (_, i) => addDays(today, i));
+  // Ngày của phiếu nằm ngoài 7 ngày tới (vd đã qua): vẫn có trong ô — không thì ô tự nhảy về hôm nay và bấm Lưu là đổi ngày của khách
+  if (booking && !days.includes(booking.date)) { days.push(booking.date); days.sort(); }
   const f0 = {
     name: cust.name || '', phone: cust.phone || '', tiktok: cust.tiktok || '',
     channel: booking ? booking.channel : 'tiktok',

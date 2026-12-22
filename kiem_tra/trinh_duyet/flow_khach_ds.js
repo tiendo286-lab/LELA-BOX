@@ -57,7 +57,8 @@ export default async function (h) {
   store.customersLists = async () => { throw new Error('LOI: thử lỗi'); };
   await h.go('#/bang'); await h.go('#/khach');
   await h.waitFor('#k-tabs');
-  h.check(h.$('.k-empty')?.textContent.trim() === 'Chưa tải được danh sách, mở lại trang để thử lại' && !!h.$('#q-khach'), 'danh sách lỗi: trang vẫn mở, báo chưa tải được');
+  // 22/12 (A8): câu "mở lại trang để thử lại" thay bằng nút Thử lại ngay trong trang (bấm thử ở flow_ton_bk)
+  h.check(h.$('.k-empty')?.textContent.trim().startsWith('Chưa tải được danh sách') && h.$('.k-empty [data-act="retry-lists"]')?.textContent.trim() === 'Thử lại' && !!h.$('#q-khach'), 'danh sách lỗi: trang vẫn mở, báo chưa tải được, có nút Thử lại');
   await h.fill('#q-khach', 'Khách mẫu 3');
   h.check(!!(await h.waitFor(() => names().includes('Khách mẫu 3'))), 'danh sách lỗi: ô tìm vẫn dùng được');
   h.strange();

@@ -1,6 +1,6 @@
 // Tab Khách: tìm theo SĐT / tên / TikTok, xem các lượt, đặt cho khách.
 // Ô tìm trống: 3 danh sách có sẵn (đợt 2, thiết kế 18/12/2026) — Khách mới · Đến nhiều nhất · Từng không đến.
-import { html, str, $, on } from '../ui.js';
+import { html, str, $, on, showError } from '../ui.js';
 import { fmtMin, fmtDay, fromMs, fmtDur } from '../time.js';
 import { STATUS_LABEL } from '../rules.js';
 import { fmtPhone } from '../board.js';
@@ -12,10 +12,11 @@ export default async function render(root, ctx) {
   const boxes = await store.listBoxes({ all: true });
   const settings = await store.getSettings();
   const boxName = (id) => (boxes.find((b) => b.id === id) || {}).name || id;
-  let results = [], lists = {}, listErr = false, tab = 'moi';
+  let results = [], lists = {}, listErr = false, tab = 'moi', seq = 0;
   const open = new Set();
   const TABS = [['moi', 'Khách mới'], ['nhieu', 'Đến nhiều nhất'], ['vang', 'Từng không đến']];
-  const tabLabel = (k, t) => (k === 'nhieu' ? t : `${t} (${(lists[k] || []).length})`);
+  const LIST_MAX = 30;   // máy chủ trả tối đa 30 khách mỗi thẻ: đủ 30 thì ghi 30+
+  const tabLabel = (k, t) => { if (k === 'nhieu') return t; const n = (lists[k] || []).length; return `${t} (${n >= LIST_MAX ? LIST_MAX + '+' : n})`; };
   const searching = () => $('#q-khach', root).value.trim().length >= 2;
   const shown = () => (searching() ? results : lists[tab] || []);
 
@@ -45,10 +46,19 @@ export default async function render(root, ctx) {
     $('#klist', root).innerHTML = str(searching()
       ? (results.length ? cards(results) : html`<p class="muted">Không tìm thấy khách.</p>`)
       : html`<div class="seg2 k-tabs" id="k-tabs">${TABS.map(([k, t]) => html`<button type="button" data-tab="${k}" class="${k === tab ? 'on' : ''}">${tabLabel(k, t)}</button>`)}</div>
-        ${shown().length ? cards(shown()) : html`<p class="k-empty">${listErr ? 'Chưa tải được danh sách, mở lại trang để thử lại' : 'Chưa có khách'}</p>`}`);
+        ${shown().length ? cards(shown()) : listErr
+          ? html`<p class="k-empty">Chưa tải được danh sách. <button type="button" data-act="retry-lists">Thử lại</button></p>`
+          : html`<p class="k-empty">Chưa có khách</p>`}`);
   }
 
-  async function search() { results = await store.findCustomers($('#q-khach', root).value); draw(); }
+  // Gõ nhanh lúc mạng chậm: chỉ nhận kết quả của lần tìm mới nhất (kết quả cũ về sau không đè)
+  async function search() {
+    const my = ++seq;
+    let r;
+    try { r = await store.findCustomers($('#q-khach', root).value); } catch (e) { if (my === seq) showError(e); return; }
+    if (my !== seq) return;
+    results = r || []; draw();
+  }
   // Danh sách lỗi / trả null thì trang vẫn mở, ô tìm vẫn dùng được (như số đếm ngày ở Bảng box)
   async function loadLists() {
     try { lists = (await store.customersLists()) || {}; listErr = false; } catch { lists = {}; listErr = true; }
@@ -57,6 +67,7 @@ export default async function render(root, ctx) {
 
   $('#q-khach', root).addEventListener('input', search);
   on(root, 'click', '[data-tab]', (e, b) => { tab = b.dataset.tab; draw(); });
+  on(root, 'click', '[data-act="retry-lists"]', async (e, b) => { b.disabled = true; await loadLists(); draw(); });
   on(root, 'click', '.k-head', (e, b) => { const id = b.closest('.kcard').dataset.id; if (open.has(id)) open.delete(id); else open.add(id); draw(); });
   on(root, 'click', '[data-act="book"]', async (e, b) => {
     const r = shown().find((x) => x.customer.id === b.closest('.kcard').dataset.id);

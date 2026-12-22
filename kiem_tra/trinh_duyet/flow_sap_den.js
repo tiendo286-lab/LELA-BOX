@@ -87,6 +87,16 @@ export default async function (h) {
   await h.click('[data-date="2026-11-22"]');
   h.check(h.$('.up-empty')?.textContent.trim() === 'Không có lượt đặt nào đang chờ khách đến.', 'ngày không có lượt: ghi Không có lượt đặt nào đang chờ khách đến.');
 
+  // 22/12: ghi chú có đường link dài liền (dán từ TikTok) xuống dòng trong khung, không tràn / bị cắt trên điện thoại
+  const url = 'https://www.tiktok.com/@lela.working.box.coffee.haiphong/video/7311234567890123456?is_from_webapp=1&sender_device=pc';
+  await store.createBooking({ date: '2026-11-22', startMin: 600, durMin: 120, boxIds: ['b2'], people: 1, name: 'Khách link dài', phone: '0900000066', note: url });
+  await h.click('[data-date="2026-11-21"]'); await h.click('[data-date="2026-11-22"]');
+  const nEl = h.$('.up-row .bk-note'), rEl = nEl?.closest('.up-row');
+  const nr = nEl?.getBoundingClientRect(), rr = rEl?.getBoundingClientRect();
+  h.check(!!nEl && nEl.textContent.includes('tiktok.com') && nEl.scrollWidth <= nEl.clientWidth + 1 && nr.right <= rr.right + 1,
+    `ghi chú link dài: xuống dòng trong dòng, không tràn (chữ ${nEl?.scrollWidth}/${nEl?.clientWidth}, mép ${Math.round(nr?.right)}/${Math.round(rr?.right)})`);
+  h.noOverflow('(ghi chú link dài)');
+
   // Về hôm nay, chuyển lại Bảng giờ: thanh vẽ đúng
   await h.click('[data-date="2026-11-19"]');
   await h.click('#bb-view [data-view="grid"]');

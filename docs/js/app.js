@@ -142,7 +142,8 @@ async function showLogin() {
   <div class="login-info"><div><b>Máy quầy</b>Dùng tài khoản chung của quầy. Vào Bảng box và Khách.</div>
     <div><b>Chủ</b>Thêm Báo cáo và Cài đặt (tầng, cửa sổ, bật tắt khách tự đặt).</div></div>
   </div>`);
-  on(root, 'click', '[data-login]', async (e, b) => { me = await store.login(b.dataset.login); render(); });
+  // Gắn vào khung đăng nhập (vẽ mới mỗi lần) chứ không vào root: đăng xuất / vào lại nhiều lần không gắn lặp sự kiện
+  on($('.login', root), 'click', '[data-login]', async (e, b) => { me = await store.login(b.dataset.login); render(); });
   const f = $('#f-login', root);
   const fg = $('#forgot', root);
   if (fg) fg.onclick = () => showForgot(f.email.value.trim());

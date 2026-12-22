@@ -126,6 +126,22 @@ export default async function (h) {
   h.noOverflow('(khung gọi khách khi xoá)'); h.strange();
   await h.click('#nghi-anh [data-act="close"]');
 
+  // 5c. (22/12) Phiếu 2 box ngoài giờ riêng: khung gọi khách ghi MỘT dòng cho phiếu (cả 2 box), đếm theo phiếu
+  const T5 = '2026-11-24';
+  await store.createBooking({ date: T5, startMin: 600, durMin: 120, boxIds: ['b5', 'b6'], people: 4, name: 'Khách hai box', phone: '0900000055', channel: 'goi', note: '' });
+  await openAdd();
+  await h.fill('#f-nghi input[name="date"]', T5);
+  await h.click('#f-nghi input[name="kind"][value="gio"]');
+  await h.fill('#f-nghi input[name="open"]', '12:00');
+  await h.fill('#f-nghi input[name="close"]', '22:00');
+  await save();
+  const a6 = await h.waitFor('#nghi-anh'), a6t = (a6?.textContent || '').replace(/\s+/g, ' ');
+  const li6 = a6 ? Array.from(a6.querySelectorAll('.nghi-anh-list li')) : [];
+  h.check(!!a6 && a6t.includes('Ngày này đang có 1 lượt đặt') && li6.length === 1 && li6[0].textContent.includes('Box 5, Box 6')
+    && a6.querySelectorAll('a[href="tel:0900000055"]').length === 1, 'phiếu 2 box: một dòng ghi Box 5, Box 6, một số gọi (' + a6t.slice(0, 160) + ')');
+  h.noOverflow('(khung gọi khách phiếu 2 box)'); h.strange();
+  await h.click('#nghi-anh [data-act="close"]');
+
   // 6. Ngày đã qua: không hiện ở thẻ, kho vẫn giữ (báo cáo còn dùng)
   clock.set(time.atMs('2026-11-17', 600));
   await store.saveSpecialDay({ date: QUA, closed: true, note: 'Đã qua' });

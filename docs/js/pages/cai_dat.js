@@ -1,6 +1,6 @@
 // Cài đặt (chỉ Chủ): khách tự đặt qua link, giờ mở cửa + quy định, ngày nghỉ / giờ riêng, danh sách box (tầng / cửa sổ), nhân viên
 import { html, str, $, on, toast, showError, openSheet } from '../ui.js';
-import { fmtDay, fmtMin, fromMs } from '../time.js';
+import { fmtDay, fmtMin, fromMs, addDays } from '../time.js';
 import { fmtPhone } from '../board.js';
 import { mountSales, pinSection, bindPin } from './cai_dat_ban.js';
 import { FEATURES } from '../features.js';
@@ -25,11 +25,10 @@ export default async function render(root, ctx) {
     <h1>Cài đặt</h1>
     <section class="card" id="sec-online"><h2>Khách tự đặt qua link</h2>
       <label class="switch-row"><input type="checkbox" id="set-online" ${s.onlineOn !== false ? 'checked' : ''}>
-        <span><b>Cho khách tự đặt box qua link</b><br><span class="muted small">Tắt thì trang đặt báo "Hiện quán nhận đặt qua tin nhắn".</span></span></label>
+        <span><b>Cho khách tự đặt box qua link</b><br><span class="muted small">Tắt thì trang đặt báo "Hiện quán nhận đặt qua hotline".</span></span></label>
       <label>Link trang đặt box (gắn vào TikTok)<div class="link-row"><input id="dat-link" readonly value="${location.origin + location.pathname + '#/dat'}"><button type="button" data-act="copy-link">Chép link</button></div></label>
       <div class="row">
-        <label>Hotline của quán (hiện ở màn đặt thành công)<input id="set-phone" inputmode="tel" value="${s.shopPhone || ''}" placeholder="09xx xxx xxx"></label>
-        <label>Link TikTok của quán (khi tắt đặt online)<input id="set-tiktok" value="${s.tiktokUrl || ''}" placeholder="https://www.tiktok.com/@..."></label>
+        <label>Hotline của quán (hiện trên trang đặt box)<input id="set-phone" inputmode="tel" value="${s.shopPhone || ''}" placeholder="09xx xxx xxx"></label>
       </div>
       <button type="button" class="primary" data-act="save-online">Lưu</button>
     </section>
@@ -101,10 +100,16 @@ export default async function render(root, ctx) {
   }
   // Lượt đặt nằm ngoài giờ mới: chỉ liệt kê để gọi khách (web không tự huỷ / đổi).
   // Chữ báo đã lưu / đã bỏ nằm ngay đầu khung, không bật dòng báo nổi (trên điện thoại dòng báo đè lên cuối khung)
+  // Gộp theo phiếu (22/12): cùng giờ hẹn + cùng số điện thoại = một phiếu → phiếu 2–3 box một dòng ghi các box, đếm theo phiếu
   function showAffected(list, done) {
-    const { el } = openSheet(`Ngày này đang có ${list.length} lượt đặt`, html`
+    const groups = [];
+    for (const a of list) {
+      const g = a.phone ? groups.find((x) => x.phone === a.phone && x.startMin === a.startMin) : null;
+      if (g) g.boxes.push(a.box || ''); else groups.push({ ...a, boxes: [a.box || ''] });
+    }
+    const { el } = openSheet(`Ngày này đang có ${groups.length} lượt đặt`, html`
       <p>${done}</p>
-      <ul class="nghi-anh-list">${list.map((a) => html`<li><b>${fmtMin(a.startMin)}</b> · ${a.box || ''} · ${a.name || 'Khách'}${a.phone ? html` · <a href="tel:${a.phone}">${fmtPhone(a.phone)}</a>` : ''}</li>`)}</ul>
+      <ul class="nghi-anh-list">${groups.map((a) => html`<li><b>${fmtMin(a.startMin)}</b> · ${a.boxes.filter(Boolean).join(', ')} · ${a.name || 'Khách'}${a.phone ? html` · <a href="tel:${a.phone}">${fmtPhone(a.phone)}</a>` : ''}</li>`)}</ul>
       <p class="muted">Web không tự huỷ hay đổi lượt nào, gọi báo khách giúp quán.</p>`);
     el.id = 'nghi-anh';
   }
@@ -163,9 +168,14 @@ export default async function render(root, ctx) {
     } catch (err) { showError(err); }
   });
 
+  // Hotline: trống (trang khách dùng số mặc định) hoặc số điện thoại 8–11 chữ số. Link TikTok cũ: trang khách mới (18/12) không dùng,
+  // bỏ ô nhập nhưng giữ nguyên giá trị đang lưu.
+  const okHotline = (p) => { const n = p.replace(/\D/g, '').length; return !p || (/^[\d\s.+()-]+$/.test(p) && n >= 8 && n <= 11); };
   on(root, 'click', '[data-act="save-online"]', async () => {
+    const phone = $('#set-phone', root).value.trim();
+    if (!okHotline(phone)) return toast('Hotline chưa đúng: nhập số điện thoại (8–11 chữ số)', 'err');
     try {
-      await store.saveSettings({ onlineOn: $('#set-online', root).checked, shopPhone: $('#set-phone', root).value, tiktokUrl: $('#set-tiktok', root).value });
+      await store.saveSettings({ onlineOn: $('#set-online', root).checked, shopPhone: phone, tiktokUrl: s.tiktokUrl || '' });
       toast('Đã lưu');
     } catch (err) { showError(err); }
   });
@@ -174,10 +184,40 @@ export default async function render(root, ctx) {
     try { await navigator.clipboard.writeText(i.value); toast('Đã chép link'); }
     catch { i.select(); toast('Chọn link rồi chép (giữ ngón tay → Sao chép)'); }
   });
+  // Tạm ngừng box còn lượt đặt trong 7 ngày tới (22/12): hỏi lại, liệt kê lượt. true = vẫn tạm ngừng; Thôi / đóng khung = false.
+  // Không tải được lượt thì cho tạm ngừng luôn (như trước) — máy chủ vẫn tự chuyển lượt khỏi box tạm ngừng.
+  async function confirmPause(boxId, boxName) {
+    const t = todayIso();
+    let vs;
+    try { vs = (await store.visitsRange(t, addDays(t, 6))).filter((v) => v.boxId === boxId && v.status === 'dat'); } catch { return true; }
+    if (!vs.length) return true;
+    const names = {};
+    for (const d of new Set(vs.map((v) => v.date))) {
+      try { (await store.snapshot(d)).customers.forEach((c) => { names[c.id] = c.name; }); } catch { /* thiếu tên vẫn hỏi */ }
+    }
+    vs.sort((a, b) => (a.date === b.date ? a.startMin - b.startMin : a.date < b.date ? -1 : 1));
+    return new Promise((resolve) => {
+      let done = false;
+      const sh = openSheet(`${boxName} còn ${vs.length} lượt đặt`, html`
+        <p>Trong 7 ngày tới ${boxName} còn ${vs.length} lượt đặt:</p>
+        <ul class="nghi-anh-list">${vs.map((v) => html`<li><b>${fmtDay(v.date)} · ${fmtMin(v.startMin)}</b> · ${names[v.customerId] || v.guestName || 'Khách'}</li>`)}</ul>
+        <p class="muted">Tạm ngừng thì gần tới giờ hẹn, web tự chuyển các lượt này sang box trống khác; hết box trống thì Bảng box nhắc nhân viên.</p>
+        <div class="actions"><button type="button" class="danger" data-act="pause-yes">Vẫn tạm ngừng</button><button type="button" data-act="pause-no">Thôi</button></div>`);
+      sh.el.id = 'box-pause';
+      const fin = (x) => { if (done) return; done = true; mo.disconnect(); sh.close(); resolve(x); };
+      // Đóng bằng ✕ / bấm ra ngoài / Esc = Thôi
+      const mo = new MutationObserver(() => { if (!sh.el.isConnected) fin(false); });
+      mo.observe(document.body, { childList: true });
+      sh.el.addEventListener('click', (e) => { const a = e.target.closest('[data-act]')?.dataset.act; if (a === 'pause-yes') fin(true); else if (a === 'pause-no') fin(false); });
+    });
+  }
+
   // Đổi tầng / cửa sổ: lưu ngay
   on(root, 'click', '[data-act="floor"], [data-act="window"]', async (e, btn) => {
-    const r = btn.closest('.box-row'), b = boxes.find((y) => y.id === r.dataset.id);
-    Object.assign(b, { name: $('[name=name]', r).value, active: $('[name=active]', r).checked });   // theo đúng dòng đang thấy (đừng bật lại box đã tạm ngừng)
+    const r = btn.closest('.box-row'), b = boxes.find((y) => y.id === r.dataset.id), chk = $('[name=active]', r);
+    // Ô Đang dùng vừa bỏ tích (chưa lưu) mà box còn lượt đặt: hỏi lại trước; Thôi thì bật lại ô, chỉ đổi tầng / cửa sổ
+    if (!chk.checked && b.active !== false && !(await confirmPause(b.id, $('[name=name]', r).value))) chk.checked = true;
+    Object.assign(b, { name: $('[name=name]', r).value, active: chk.checked });   // theo đúng dòng đang thấy (đừng bật lại box đã tạm ngừng)
     const next = btn.dataset.act === 'floor' ? { floor: Number(b.floor) === 2 ? 1 : 2 } : { window: !b.window };
     try {
       await store.saveBox({ id: b.id, name: b.name, active: b.active, sort: b.sort, floor: b.floor, window: b.window, ...next });
@@ -191,6 +231,7 @@ export default async function render(root, ctx) {
   on(root, 'click', '[data-act="save-box"]', async (e, b) => {
     const x = rowBox(b);
     const cur = boxes.find((y) => y.id === x.id);
+    if (!x.active && cur.active !== false && !(await confirmPause(x.id, x.name))) { $('[name=active]', x.r).checked = true; return; }
     try { await store.saveBox({ id: x.id, name: x.name, active: x.active, sort: cur.sort, floor: cur.floor, window: cur.window }); Object.assign(cur, { name: x.name, active: x.active }); toast('Đã lưu'); } catch (err) { showError(err); }
   });
   on(root, 'click', '[data-act="up"], [data-act="down"]', async (e, b) => {
@@ -207,9 +248,17 @@ export default async function render(root, ctx) {
   on(root, 'click', '[data-act="add-box"]', async () => {
     try { await store.saveBox({ name: 'Box ' + (boxes.length + 1), active: true }); toast('Đã thêm box'); ctx.refresh(); } catch (err) { showError(err); }
   });
+  // Khoá nút lúc lưu (bấm 2 lần liền không gửi 2 lần); dòng mới lưu xong nhận mã → lần Lưu sau là sửa, không thêm người nữa
   on(root, 'click', '[data-act="save-staff"]', async (e, b) => {
     const r = b.closest('.staff-row');
-    try { await store.saveStaff({ id: r.dataset.id || undefined, name: $('[name=name]', r).value, email: $('[name=email]', r).value, role: $('[name=role]', r).value }); toast('Đã lưu'); } catch (err) { showError(err); }
+    const p = { id: r.dataset.id || undefined, name: $('[name=name]', r).value, email: $('[name=email]', r).value, role: $('[name=role]', r).value };
+    const have = new Set(Array.from(root.querySelectorAll('#staff .staff-row')).map((x) => x.dataset.id).filter(Boolean));
+    b.disabled = true;
+    try {
+      const list = await store.saveStaff(p);
+      if (!p.id && Array.isArray(list)) { const u = list.find((x) => !have.has(x.id)); if (u) r.dataset.id = u.id; }
+      toast('Đã lưu');
+    } catch (err) { showError(err); } finally { b.disabled = false; }
   });
   on(root, 'click', '[data-act="add-staff"]', () => {
     const div = document.createElement('div');
