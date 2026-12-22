@@ -55,6 +55,8 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
   const needMe = () => me() || err('QUYEN', 'Chưa đăng nhập');
   const needChu = () => { const u = needMe(); if (u.role !== 'chu') err('QUYEN', 'Chỉ Chủ được làm việc này'); return u; };
   const visit = (vid) => st.visits.find((v) => v.id === vid) || err('LOI', 'Không tìm thấy lượt');
+  // Như app__check_sit ở máy chủ: box tạm ngừng không cho khách vào / chuyển khách đang ngồi tới
+  const needActive = (boxId) => { const b = st.boxes.find((x) => x.id === boxId); if (!b || b.active === false) err('LOI', 'Box này đang tạm ngừng'); };
   const log = (v, action, detail = '') => { (v.log ||= []).push({ at: clock.now(), by: needMe().name, action, detail }); };
   const live = () => st.visits.filter((v) => v.status === 'dat' || v.status === 'ngoi');
   const ctx = (extra = {}) => ({ settings: st.settings, boxes: st.boxes, customers: st.customers, visits: live(), now: clock.now(), ignoreVisitIds: [], ...extra });
@@ -288,6 +290,7 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       if (!/^\d{2}:(00|30)$/.test(n.open) || !/^\d{2}:(00|30)$/.test(n.close)) err('LOI', 'Giờ mở / đóng cửa phải tròn giờ hoặc rưỡi (vd 08:00, 08:30)');
       if (n.close <= n.open) err('LOI', 'Giờ đóng cửa phải sau giờ mở cửa');
       if (n.perBox < 1 || n.freeMin < 30 || n.holdMin < 30) err('LOI', 'Số chưa hợp lệ');
+      if (!(n.moveBeforeMin >= 0 && n.moveBeforeMin <= 60)) err('LOI', 'Số chưa hợp lệ');   // như tệp 03: 0–60 phút
       st.settings = n; save(); return copy(n);
     },
 
@@ -384,6 +387,7 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
 
     async walkIn({ boxId, people, name, phone }) {
       needMe();
+      needActive(boxId);
       const r = checkCheckIn(boxId, ctx());
       if (r.block) err('TRUNG', r.block);
       const now = clock.now();
@@ -396,6 +400,7 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       needMe();
       const v = visit(visitId);
       if (v.status !== 'dat') err('LOI', 'Lượt này không ở trạng thái Đã đặt');
+      needActive(v.boxId);
       const r = checkCheckIn(v.boxId, ctx(), v.id);
       if (r.block) err('TRUNG', r.block);
       v.status = 'ngoi'; v.inAt = clock.now(); log(v, 'Khách vào'); save(); return copy(v);
@@ -434,7 +439,7 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
     async moveBox(visitId, boxId) {
       needMe();
       const v = visit(visitId);
-      if (v.status === 'ngoi') { const r = checkCheckIn(boxId, ctx(), v.id); if (r.block) err('TRUNG', r.block); }
+      if (v.status === 'ngoi') { needActive(boxId); const r = checkCheckIn(boxId, ctx(), v.id); if (r.block) err('TRUNG', r.block); }
       else if (v.status === 'dat') {
         const c = clashes(boxId, holdRange(v, clock.now(), st.settings), live(), clock.now(), st.settings, [v.id]);
         if (c.length) err('TRUNG', `${(st.boxes.find((b) => b.id === boxId) || {}).name} đã có người giữ giờ này`);

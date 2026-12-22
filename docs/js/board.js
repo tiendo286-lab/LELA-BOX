@@ -69,7 +69,9 @@ export function reminders(visits, boxes, customers, now, s, orderStats = null, a
   const sysLog = (v, re) => (v.log || []).filter((l) => l.by === 'Hệ thống' && re.test(l.action || '') && now - l.at >= 0 && now - l.at <= RECENT).pop();
   for (const id of (auto && auto.ket) || []) {
     const v = visits.find((x) => x.id === id);
-    if (v) add('khong_chuyen', v, `${bn(v.boxId)}: ${cu(v.customerId).name} hẹn ${fmtMin(v.startMin)}, box còn khách mà hết box trống để chuyển`);
+    // Lý do không chuyển được: box tạm ngừng hay box còn khách (máy chủ chuyển lượt khỏi cả hai)
+    const off = (boxes.find((b) => b.id === v?.boxId) || {}).active === false;
+    if (v) add('khong_chuyen', v, `${bn(v.boxId)}: ${cu(v.customerId).name} hẹn ${fmtMin(v.startMin)}, ${off ? 'box đang tạm ngừng' : 'box còn khách'} mà hết box trống để chuyển`);
   }
   if (auto && auto.onlinePaused) out.push({ key: `online_dung:${today}`, kind: 'online_dung', boxId: null, visitId: null, text: 'Đặt online đang tạm dừng: quá 10 lượt trong 10 phút, khách cần nhắn quán' });
 

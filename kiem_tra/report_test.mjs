@@ -109,12 +109,35 @@ await t('khoảng trước cùng độ dài', () => {
 });
 
 // Đợt 3: ngày nghỉ không tính; ngày giờ riêng tính theo giờ riêng; bảng cao điểm giữ cột giờ chung
-await t('lấp box: ngày nghỉ không tính phút, sức chứa, lượt, đặt không đến', () => {
-  const r = occupancy(OV, BX, D1, D2, { ...S, specialDays: [{ date: D1, closed: true, open: null, close: null, note: 'Nghỉ' }] }, NOW);
+await t('lấp box: ngày nghỉ (không có khách ngồi) không tính phút, sức chứa, lượt, đặt không đến', () => {
+  const OVn = OV.filter((v) => !(v.date === D1 && (v.status === 've' || v.status === 'ngoi')));   // D1 chỉ còn lượt G bị nhả
+  const r = occupancy(OVn, BX, D1, D2, { ...S, specialDays: [{ date: D1, closed: true, open: null, close: null, note: 'Nghỉ' }] }, NOW);
   eq([r.minutes, r.capMin, r.pct, r.nDays], [60, 1080, 5.6, 1]);
-  eq(r.days.map((d) => [d.date, d.minutes, d.capMin, d.pct]), [[D1, 0, 0, null], [D2, 60, 1080, 5.6]]);
+  eq(r.days.map((d) => [d.date, d.minutes, d.capMin, d.pct, !!d.closed]), [[D1, 0, 0, null, true], [D2, 60, 1080, 5.6, false]]);
   eq(r.boxes.map((b) => [b.id, b.minutes, b.visits]), [['b1', 0, 0], ['b2', 0, 0], ['b3', 60, 1]]);
   eq([r.lost.booked, r.lost.count, r.lost.minutes], [1, 1, 30]);
+});
+// 22/12 (anh duyệt sửa): đặt nghỉ sau khi đã có khách ngồi → ngày đó vẫn tính công suất theo giờ chung;
+// lượt bị nhả vì quán nghỉ không tính "đặt không đến" (như ô Không đến)
+await t('lấp box: ngày nghỉ mà đã có khách ngồi → tính như ngày mở theo giờ chung', () => {
+  const r = occupancy(OV, BX, D1, D2, { ...S, specialDays: [{ date: D1, closed: true, open: null, close: null, note: 'Nghỉ' }] }, NOW);
+  eq([r.minutes, r.capMin, r.pct, r.nDays], [600, 3780, 15.9, 2]);
+  eq(r.days.map((d) => [d.date, d.minutes, d.capMin, d.pct, !!d.closed]), [[D1, 540, 2700, 20, false], [D2, 60, 1080, 5.6, false]]);
+  eq(r.boxes.map((b) => [b.id, b.minutes, b.visits]), [['b3', 60, 1], ['b1', 180, 2], ['b2', 360, 1]]);
+  eq([r.lost.booked, r.lost.count, r.lost.minutes], [2, 1, 30]);
+});
+await t('lấp box: giờ mất do không đến bỏ lượt hẹn ngoài giờ riêng (quán chưa mở)', () => {
+  const K = { id: 'K', bookingId: 'k6', boxId: 'b2', status: 'vang', date: D1, startMin: 600, durMin: 180, inAt: null, outAt: null,
+    log: [{ at: atMs(D1, 615), by: 'Hệ thống', action: 'Tự nhả: quá 15 phút chưa đến' }] };
+  const r = occupancy([...OV, K], BX, D1, D2, { ...S, specialDays: [{ date: D1, closed: false, open: '12:00', close: '18:00', note: '' }] }, NOW);
+  eq([r.lost.booked, r.lost.count], [3, 2]);
+});
+await t('bảng cao điểm: ngày nghỉ không có khách không vào mẫu số; có khách ngồi thì vẫn tính', () => {
+  const nghi23 = { ...S, specialDays: [{ date: '2026-11-23', closed: true, open: null, close: null, note: '' }] };
+  const g1 = peakGrid(V.filter((v) => v.id !== 'c'), '2026-11-16', '2026-11-23', nghi23);
+  const g2 = peakGrid(V, '2026-11-16', '2026-11-23', nghi23);
+  const c0900 = g1.cols.indexOf(540), c1000 = g1.cols.indexOf(600);
+  eq([g1.avg[0][c0900], g1.avg[0][c1000], g2.avg[0][c0900], g2.avg[0][c1000]], [1, 2, 1, 1]);
 });
 await t('lấp box: ngày giờ riêng 12:00–18:00 tính sức chứa 6 tiếng', () => {
   const r = occupancy(OV, BX, D1, D2, { ...S, specialDays: [{ date: D1, closed: false, open: '12:00', close: '18:00', note: '' }] }, NOW);

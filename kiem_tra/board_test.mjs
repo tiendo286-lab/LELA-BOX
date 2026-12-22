@@ -56,6 +56,11 @@ await t('không chuyển được → nhắc đầu tiên', () => {
   const r = reminders(vs, boxes, customers, at(872), S, null, { ket: ['v2'], onlinePaused: false });
   eq([r[0].kind, r[0].text], ['khong_chuyen', 'Box 5: Lan hẹn 14:45, box còn khách mà hết box trống để chuyển']);
 });
+await t('không chuyển được vì box tạm ngừng → ghi đúng lý do', () => {
+  const bx = boxes.map((b) => (b.id === 'b5' ? { ...b, active: false } : b));
+  const r = reminders([dat('v2', 'b5', 885)], bx, customers, at(872), S, null, { ket: ['v2'], onlinePaused: false });
+  eq([r[0].kind, r[0].text], ['khong_chuyen', 'Box 5: Lan hẹn 14:45, box đang tạm ngừng mà hết box trống để chuyển']);
+});
 await t('đặt online tạm dừng → nhắc', () => eq(reminders([], boxes, customers, at(872), S, null, { ket: [], onlinePaused: true }),
   [{ key: 'online_dung:2026-11-19', kind: 'online_dung', boxId: null, visitId: null, text: 'Đặt online đang tạm dừng: quá 10 lượt trong 10 phút, khách cần nhắn quán' }]));
 

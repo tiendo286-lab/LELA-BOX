@@ -50,6 +50,19 @@ await t('updateBooking không trùng chính nó + đổi box', async () => {
   const live = u.visits.filter((v) => v.status === 'dat').map((v) => v.boxId).sort().join();
   eq([live, u.visits.find((v) => v.boxId === 'b1').status], ['b2,b3', 'huy']);
 });
+// 22/12: bản chạy thử kiểm giống máy chủ (tệp 03: moveBeforeMin 0–60; app__check_sit: box tạm ngừng không cho khách vào / chuyển khách đang ngồi tới)
+await t('saveSettings moveBeforeMin ngoài 0–60 → LOI', async () => {
+  const s = await fresh('u_chu'); const st = await s.getSettings();
+  eq([await code(() => s.saveSettings({ ...st, moveBeforeMin: 90 })), await code(() => s.saveSettings({ ...st, moveBeforeMin: -5 })), await code(() => s.saveSettings({ ...st, moveBeforeMin: 30 }))], ['LOI', 'LOI', 'OK']);
+});
+await t('box tạm ngừng: khách vãng lai / khách đặt vào / chuyển khách đang ngồi tới → LOI', async () => {
+  const s = await fresh('u_chu');
+  const k = await s.createBooking(B({ boxIds: ['b6'], startMin: 600 }));
+  const ngoi = await s.walkIn({ boxId: 'b1', people: 1 });
+  const bx = await s.listBoxes({ all: true });
+  for (const id of ['b5', 'b6']) await s.saveBox({ ...bx.find((b) => b.id === id), active: false });
+  eq([await code(() => s.walkIn({ boxId: 'b5', people: 1 })), await code(() => s.checkIn(k.visits[0].id)), await code(() => s.moveBox(ngoi.id, 'b5'))], ['LOI', 'LOI', 'LOI']);
+});
 await t('nv saveSettings → QUYEN, chu được', async () => {
   const s = await fresh(); const st = await s.getSettings(); const a = await code(() => s.saveSettings({ ...st, close: '22:00' }));
   await s.login('u_chu'); await s.saveSettings({ ...st, close: '22:00' }); eq([a, (await s.getSettings()).close], ['QUYEN', '22:00']);

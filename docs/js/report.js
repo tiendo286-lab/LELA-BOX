@@ -13,6 +13,8 @@ const weekdayIdx = (iso) => (new Date(atMs(iso, 12 * 60)).getUTCDay() + 6) % 7;
 
 // Không đến = khách bỏ hẹn: bỏ lượt nhả lúc quán đóng (ngày nghỉ / hẹn ngoài giờ riêng) khi có cài đặt s (đợt 3)
 const khachVang = (v, s) => v.status === 'vang' && (!s || v.startMin == null || openAt(s, v.date, v.startMin));
+// Ngày có khách ngồi thật (đã vào / đã về)
+const seatedDates = (visits) => new Set(visits.filter((v) => used(v) && v.inAt).map((v) => v.date));
 
 export function dailyCounts(visits, from, to, s) {
   return eachDate(from, to).map((date) => {
@@ -51,7 +53,9 @@ export function peakGrid(visits, from, to, s) {
   const cols = slots(s, 30);
   const dates = eachDate(from, to);
   const occur = Array(7).fill(0);
-  dates.forEach((d) => occur[weekdayIdx(d)]++);
+  // Ngày nghỉ không có khách ngồi không vào mẫu số; nghỉ mà đã có khách ngồi (đặt nghỉ giữa ngày) vẫn tính (22/12)
+  const seated = seatedDates(visits);
+  dates.filter((d) => !daySettings(s, d).closed || seated.has(d)).forEach((d) => occur[weekdayIdx(d)]++);
   const cnt = DAYS.map(() => cols.map(() => 0));
   for (const v of visits) {
     if (!used(v) || !v.inAt || v.date < from || v.date > to) continue;
@@ -97,13 +101,14 @@ export function occupancy(visits, boxes, from, to, s, now = Infinity) {
   const parts = PARTS.map(([key, label, a, b]) => ({ key, label, a, b, fromMin: Math.max(openMin, a ?? openMin), toMin: Math.min(closeMin, b ?? closeMin), minutes: 0, capMin: 0 }))
     .filter((p) => p.toMin > p.fromMin);
   // Sức chứa 1 box mỗi ngày (phút mở cửa đã qua). Ngày nghỉ không tính (không phút, không sức chứa, không lượt);
-  // ngày giờ riêng tính theo giờ riêng.
+  // ngày giờ riêng tính theo giờ riêng. Ngày nghỉ mà đã có khách ngồi (đặt nghỉ giữa ngày): tính như ngày mở theo giờ chung (22/12).
   const win = {}, dwin = {};
+  const seated = seatedDates(visits);
   const partOf = (p, date) => { const w = dwin[date]; return [atMs(date, Math.max(w.openMin, p.a ?? w.openMin)), atMs(date, Math.min(w.closeMin, p.b ?? w.closeMin))]; };
   const days = eachDate(from, to).map((date) => {
     const ds = daySettings(s, date);
-    if (ds.closed) return { date, minutes: 0, capMin: 0, one: 0, closed: true };
-    const w = dwin[date] = dayWindow(ds);
+    if (ds.closed && !seated.has(date)) return { date, minutes: 0, capMin: 0, one: 0, closed: true };
+    const w = dwin[date] = dayWindow(ds.closed ? s : ds);
     const a = atMs(date, w.openMin), b = Math.min(atMs(date, w.closeMin), now);
     win[date] = [a, b];
     const one = b > a ? (b - a) / MIN : 0;
@@ -141,7 +146,8 @@ export function occupancy(visits, boxes, from, to, s, now = Infinity) {
     grp('tang1', 'Tầng 1', (b) => Number(b.floor) !== 2), grp('tang2', 'Tầng 2', (b) => Number(b.floor) === 2)];
   // Đặt không đến
   const lostOf = (vs) => {
-    const booked = vs.filter((v) => v.bookingId && (used(v) || v.status === 'vang'));
+    // Chỉ đếm khách bỏ hẹn (như ô Không đến): lượt bị nhả vì quán nghỉ / hẹn ngoài giờ riêng không tính
+    const booked = vs.filter((v) => v.bookingId && (used(v) || khachVang(v, s)));
     const no = booked.filter((v) => v.status === 'vang');
     const minutes = no.reduce((acc, v) => {
       const st = atMs(v.date, v.startMin ?? dwin[v.date].openMin);
