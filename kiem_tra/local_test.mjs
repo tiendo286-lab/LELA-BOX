@@ -424,4 +424,25 @@ await t('B4: email nhân viên trùng → LOI dễ hiểu; sửa người cũ gi
      ['LOI: Email này đã có trong danh sách nhân viên', 'OK', 1]);
 });
 
+// ===== Đổi box (rà soát 22/12, như tệp 10 ở máy chủ) =====
+await t('moveBox lượt đặt sang box tạm ngừng → LOI, box không có → LOI', async () => {
+  const s = await fresh(); const k = await s.createBooking(B({ boxIds: ['b1'], people: 1 }));
+  await s.login('u_chu'); const bx = await s.listBoxes({ all: true });
+  await s.saveBox({ ...bx.find((b) => b.id === 'b4'), active: false }); await s.login('u_a');
+  eq([await msg(() => s.moveBox(k.visits[0].id, 'b4')), await msg(() => s.moveBox(k.visits[0].id, 'bx')), (await s.moveBox(k.visits[0].id, 'b9')).boxId],
+     ['LOI: Box 4 đang tạm ngừng', 'LOI: Không tìm thấy box này, tải lại trang', 'b9']);
+});
+await t('moveBox sang chính box đang giữ: không ghi nhật ký thừa', async () => {
+  const s = await fresh(); const k = await s.createBooking(B({ boxIds: ['b1'], people: 1 })); const n0 = k.visits[0].log.length;
+  const v = await s.moveBox(k.visits[0].id, 'b1'); const w = await s.walkIn({ boxId: 'b3', people: 1 }); const w2 = await s.moveBox(w.id, 'b3');
+  eq([v.boxId, v.log.length, w2.log.length], ['b1', n0, w.log.length]);
+});
+await t('moveBox lượt khách tự đặt: nhân viên đổi box thì nhớ loại box mới', async () => {
+  const s = await pubStore(); await s.pubBook(P()); await s.login('u_a');
+  const v0 = (await s.snapshot(D)).visits.find((x) => x.status === 'dat');
+  await s.moveBox(v0.id, 'b9');
+  const snap = await s.snapshot(D), v = snap.visits.find((x) => x.id === v0.id), k = snap.bookings.find((x) => x.id === v.bookingId);
+  eq([v.boxId, v.wantFloor, v.wantWindow, k.wantFloor, k.wantWindow], ['b9', 2, false, 2, false]);
+});
+
 done();

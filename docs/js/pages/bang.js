@@ -272,6 +272,9 @@ export default async function render(root, ctx) {
     on(el, 'click', '[data-act="book"]', async () => { sh.close(); if (await openBooking(ctx, { date: today(), boxIds: [b.id] })) await draw(); });
   }
 
+  // Nút chọn box khi Đổi box: ghi tầng / cửa sổ (số box không theo tầng)
+  const boxTag = (x) => `${x.name} · Tầng ${x.floor || 1}${x.window ? ' · cửa sổ' : ''}`;
+
   function sheetBooked(v) {
     const b = boxOf(v.boxId), c = cust(v.customerId), s = snap.settings, f = flagOf(v);
     const sh = openSheet(`${b.name} — ${who(v)} đặt ${fmtMin(v.startMin)}`, html`
@@ -294,7 +297,7 @@ export default async function render(root, ctx) {
     on(el, 'click', '[data-act="move"]', () => {
       const lv = snap.visits.filter((x) => x.status === 'dat' || x.status === 'ngoi'), r = holdRange(v, ctx.now(), s);
       const free = snap.boxes.filter((x) => x.active !== false && x.id !== v.boxId && !clashes(x.id, r, lv, ctx.now(), s, [v.id]).length);
-      step.innerHTML = str(free.length ? html`<p class="small muted">Chọn box trống giờ này:</p><div class="actions">${free.map((x) => html`<button data-move="${x.id}">${x.name}${x.window ? ' · cửa sổ' : ''}</button>`)}</div>`
+      step.innerHTML = str(free.length ? html`<p class="small muted">Chọn box trống giờ này:</p><div class="actions">${free.map((x) => html`<button data-move="${x.id}">${boxTag(x)}</button>`)}</div>`
         : html`<p class="warntext">Không còn box nào trống giờ này.</p>`);
     });
     on(el, 'click', '[data-move]', async (e, x) => { sh.close(); await act(() => store.moveBox(v.id, x.dataset.move), `Đã đổi sang ${boxOf(x.dataset.move).name}`); });
@@ -321,10 +324,19 @@ export default async function render(root, ctx) {
     });
     on(el, 'click', '[data-act="out-ok"]', async () => { sh.close(); await act(() => store.checkOut(v.id), `${b.name}: khách đã về`); });
     on(el, 'click', '[data-act="move"]', () => {
-      const alts = checkCheckIn(b.id, cctx(), v.id).alternatives;
-      const free = live0.boxes.filter((x) => x.active !== false && x.id !== b.id && !liveOf(live0).some((y) => y.boxId === x.id && y.status === 'ngoi'));
-      step.innerHTML = str(html`<p class="small muted">Chọn box mới (★ = trống đủ ${s.freeMin / 60} giờ):</p>
-        <div class="actions">${free.map((x) => html`<button data-move="${x.id}">${x.name}${alts.includes(x.id) ? ' ★' : ''}</button>`)}</div>`);
+      const alts = checkCheckIn(b.id, cctx(), v.id).alternatives, now = ctx.now(), lv = liveOf(live0);
+      const free = live0.boxes.filter((x) => x.active !== false && x.id !== b.id && !lv.some((y) => y.boxId === x.id && y.status === 'ngoi'));
+      // Box không có ★ mà còn trống: vướng lượt đặt sắp tới (hoặc đang giữ) → ghi giờ đặt; máy sẽ tự chuyển lượt đó sang box khác
+      const bookedAt = (id) => {
+        if (alts.includes(id)) return null;
+        const n = lv.filter((y) => y.boxId === id && y.status === 'dat' && holdRange(y, now, s)[1] > now).sort((a, c) => a.startMin - c.startMin)[0];
+        return n ? n.startMin : null;
+      };
+      const marks = free.map((x) => ({ x, at: bookedAt(x.id) }));
+      step.innerHTML = str(free.length ? html`<p class="small muted">Chọn box mới (★ = trống đủ ${s.freeMin / 60} giờ):</p>
+        <div class="actions">${marks.map(({ x, at }) => html`<button data-move="${x.id}">${boxTag(x)}${alts.includes(x.id) ? ' ★' : ''}${at != null ? ` · có đặt ${fmtMin(at)}` : ''}</button>`)}</div>
+        ${marks.some((m) => m.at != null) ? html`<p class="small muted">Box ghi "có đặt": máy sẽ tự chuyển lượt đặt đó sang box trống khác từ ${s.moveBeforeMin ?? 15} phút trước giờ hẹn.</p>` : ''}`
+        : html`<p class="warntext">Không còn box trống.</p>`);
     });
     on(el, 'click', '[data-move]', async (e, x) => { sh.close(); await act(() => store.moveBox(v.id, x.dataset.move), `Đã đổi sang ${boxOf(x.dataset.move).name}`); });
     on(el, 'click', '[data-act="edit"]', () => { sh.close(); openTimes(ctx, v, b.name, s, draw); });

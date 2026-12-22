@@ -451,14 +451,26 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
 
     async moveBox(visitId, boxId) {
       needMe();
-      const v = visit(visitId);
+      const v = visit(visitId), tb = st.boxes.find((b) => b.id === boxId);
+      // như app_move_box (tệp 10): box không có → LOI; đổi sang chính box đang giữ → không làm gì
+      if (!tb) err('LOI', 'Không tìm thấy box này, tải lại trang');
+      if (v.status !== 'ngoi' && v.status !== 'dat') err('LOI', 'Lượt này đã xong');
+      if (v.boxId === boxId) return copy(v);
       if (v.status === 'ngoi') { needActive(boxId); const r = checkCheckIn(boxId, ctx(), v.id); if (r.block) err('TRUNG', r.block); }
-      else if (v.status === 'dat') {
+      else {
+        if (tb.active === false) err('LOI', `${tb.name} đang tạm ngừng`);
         const c = clashes(boxId, holdRange(v, clock.now(), st.settings), live(), clock.now(), st.settings, [v.id]);
-        if (c.length) err('TRUNG', `${(st.boxes.find((b) => b.id === boxId) || {}).name} đã có người giữ giờ này`);
-      } else err('LOI', 'Lượt này đã xong');
+        if (c.length) err('TRUNG', `${tb.name} đã có người giữ giờ này`);
+      }
       const from = (st.boxes.find((b) => b.id === v.boxId) || {}).name;
-      v.boxId = boxId; log(v, 'Đổi box', `${from} → ${(st.boxes.find((b) => b.id === boxId) || {}).name}`); save(); return copy(v);
+      v.boxId = boxId;
+      // Lượt khách tự đặt (có loại box khách chọn): nhân viên đổi box thì nhớ loại box mới — máy tự chuyển sau này không kéo về loại cũ
+      if (v.status === 'dat' && (v.wantFloor != null || v.wantWindow != null)) {
+        const want = { wantFloor: tb.floor || 1, wantWindow: !!tb.window };
+        Object.assign(v, want);
+        const k = st.bookings.find((x) => x.id === v.bookingId); if (k) Object.assign(k, want);
+      }
+      log(v, 'Đổi box', `${from} → ${tb.name}`); save(); return copy(v);
     },
 
     async editTimes(visitId, { inAt, outAt }) {
