@@ -1,5 +1,5 @@
 // Cài đặt (chỉ Chủ): khách tự đặt qua link, giờ mở cửa + quy định, ngày nghỉ / giờ riêng, danh sách box (tầng / cửa sổ), nhân viên
-import { html, str, $, on, toast, showError, openSheet } from '../ui.js';
+import { html, str, $, $$, on, toast, showError, openSheet } from '../ui.js';
 import { fmtDay, fmtMin, fromMs, addDays } from '../time.js';
 import { fmtPhone } from '../board.js';
 import { mountSales, pinSection, bindPin } from './cai_dat_ban.js';
@@ -169,13 +169,15 @@ export default async function render(root, ctx) {
   });
 
   // Hotline: trống (trang khách dùng số mặc định) hoặc số điện thoại 8–11 chữ số. Link TikTok cũ: trang khách mới (18/12) không dùng,
-  // bỏ ô nhập nhưng giữ nguyên giá trị đang lưu.
-  const okHotline = (p) => { const n = p.replace(/\D/g, '').length; return !p || (/^[\d\s.+()-]+$/.test(p) && n >= 8 && n <= 11); };
+  // bỏ ô nhập nhưng giữ nguyên giá trị đang lưu. Gõ dạng +84 thì đổi về 0… (nút gọi trên trang khách bỏ dấu + → gọi sai số).
+  const localHotline = (p) => (/^\+?\s*84/.test(p) && p.replace(/\D/g, '').length >= 11 ? p.replace(/^\+?\s*84[\s.-]*0?/, '0') : p);
+  const okHotline = (p) => { const n = p.replace(/\D/g, '').length; return !p || (/^[\d\s.()-]+$/.test(p) && n >= 8 && n <= 11); };
   on(root, 'click', '[data-act="save-online"]', async () => {
-    const phone = $('#set-phone', root).value.trim();
+    const phone = localHotline($('#set-phone', root).value.trim());
     if (!okHotline(phone)) return toast('Hotline chưa đúng: nhập số điện thoại (8–11 chữ số)', 'err');
     try {
       await store.saveSettings({ onlineOn: $('#set-online', root).checked, shopPhone: phone, tiktokUrl: s.tiktokUrl || '' });
+      $('#set-phone', root).value = phone;
       toast('Đã lưu');
     } catch (err) { showError(err); }
   });
@@ -192,9 +194,9 @@ export default async function render(root, ctx) {
     try { vs = (await store.visitsRange(t, addDays(t, 6))).filter((v) => v.boxId === boxId && v.status === 'dat'); } catch { return true; }
     if (!vs.length) return true;
     const names = {};
-    for (const d of new Set(vs.map((v) => v.date))) {
+    await Promise.all([...new Set(vs.map((v) => v.date))].map(async (d) => {
       try { (await store.snapshot(d)).customers.forEach((c) => { names[c.id] = c.name; }); } catch { /* thiếu tên vẫn hỏi */ }
-    }
+    }));
     vs.sort((a, b) => (a.date === b.date ? a.startMin - b.startMin : a.date < b.date ? -1 : 1));
     return new Promise((resolve) => {
       let done = false;
@@ -212,27 +214,33 @@ export default async function render(root, ctx) {
     });
   }
 
+  // Khoá mọi nút của dòng box trong lúc hỏi / lưu: mạng chậm mà bấm 2 lần hoặc bấm nút khác của dòng thì không mở 2 khung hỏi
+  const lockRow = (r, v) => $$('button', r).forEach((x) => { x.disabled = v; });
   // Đổi tầng / cửa sổ: lưu ngay
   on(root, 'click', '[data-act="floor"], [data-act="window"]', async (e, btn) => {
     const r = btn.closest('.box-row'), b = boxes.find((y) => y.id === r.dataset.id), chk = $('[name=active]', r);
-    // Ô Đang dùng vừa bỏ tích (chưa lưu) mà box còn lượt đặt: hỏi lại trước; Thôi thì bật lại ô, chỉ đổi tầng / cửa sổ
-    if (!chk.checked && b.active !== false && !(await confirmPause(b.id, $('[name=name]', r).value))) chk.checked = true;
-    Object.assign(b, { name: $('[name=name]', r).value, active: chk.checked });   // theo đúng dòng đang thấy (đừng bật lại box đã tạm ngừng)
-    const next = btn.dataset.act === 'floor' ? { floor: Number(b.floor) === 2 ? 1 : 2 } : { window: !b.window };
+    lockRow(r, true);
     try {
+      // Ô Đang dùng vừa bỏ tích (chưa lưu) mà box còn lượt đặt: hỏi lại trước; Thôi thì bật lại ô, chỉ đổi tầng / cửa sổ
+      if (!chk.checked && b.active !== false && !(await confirmPause(b.id, $('[name=name]', r).value))) chk.checked = true;
+      Object.assign(b, { name: $('[name=name]', r).value, active: chk.checked });   // theo đúng dòng đang thấy (đừng bật lại box đã tạm ngừng)
+      const next = btn.dataset.act === 'floor' ? { floor: Number(b.floor) === 2 ? 1 : 2 } : { window: !b.window };
       await store.saveBox({ id: b.id, name: b.name, active: b.active, sort: b.sort, floor: b.floor, window: b.window, ...next });
       Object.assign(b, next);
       $('[data-act="floor"]', r).textContent = `Tầng ${Number(b.floor) === 2 ? 2 : 1}`;
       const w = $('[data-act="window"]', r); w.textContent = b.window ? 'Cửa sổ' : 'Thường'; w.classList.toggle('is-win', !!b.window);
       toast(`Đã lưu ${b.name}: Tầng ${b.floor} · ${b.window ? 'cửa sổ' : 'thường'}`);
-    } catch (err) { showError(err); }
+    } catch (err) { showError(err); } finally { lockRow(r, false); }
   });
   const rowBox = (el) => { const r = el.closest('.box-row'); return { r, id: r.dataset.id, name: $('[name=name]', r).value, active: $('[name=active]', r).checked }; };
   on(root, 'click', '[data-act="save-box"]', async (e, b) => {
     const x = rowBox(b);
     const cur = boxes.find((y) => y.id === x.id);
-    if (!x.active && cur.active !== false && !(await confirmPause(x.id, x.name))) { $('[name=active]', x.r).checked = true; return; }
-    try { await store.saveBox({ id: x.id, name: x.name, active: x.active, sort: cur.sort, floor: cur.floor, window: cur.window }); Object.assign(cur, { name: x.name, active: x.active }); toast('Đã lưu'); } catch (err) { showError(err); }
+    lockRow(x.r, true);
+    try {
+      if (!x.active && cur.active !== false && !(await confirmPause(x.id, x.name))) { $('[name=active]', x.r).checked = true; return; }
+      await store.saveBox({ id: x.id, name: x.name, active: x.active, sort: cur.sort, floor: cur.floor, window: cur.window }); Object.assign(cur, { name: x.name, active: x.active }); toast('Đã lưu');
+    } catch (err) { showError(err); } finally { lockRow(x.r, false); }
   });
   on(root, 'click', '[data-act="up"], [data-act="down"]', async (e, b) => {
     const x = rowBox(b);
@@ -252,11 +260,17 @@ export default async function render(root, ctx) {
   on(root, 'click', '[data-act="save-staff"]', async (e, b) => {
     const r = b.closest('.staff-row');
     const p = { id: r.dataset.id || undefined, name: $('[name=name]', r).value, email: $('[name=email]', r).value, role: $('[name=role]', r).value };
-    const have = new Set(Array.from(root.querySelectorAll('#staff .staff-row')).map((x) => x.dataset.id).filter(Boolean));
     b.disabled = true;
     try {
       const list = await store.saveStaff(p);
-      if (!p.id && Array.isArray(list)) { const u = list.find((x) => !have.has(x.id)); if (u) r.dataset.id = u.id; }
+      if (!p.id && Array.isArray(list)) {
+        // Lấy mã SAU khi lưu (dòng khác có thể vừa nhận mã; máy khác có thể vừa thêm người): khớp email trước (máy chủ: email không trùng,
+        // chữ thường), không có email thì lấy người mới nhất chưa có trên trang
+        const have = new Set($$('#staff .staff-row', root).map((x) => x.dataset.id).filter(Boolean));
+        const em = String(p.email || '').trim().toLowerCase(), fresh = list.filter((x) => !have.has(x.id));
+        const u = (em && fresh.find((x) => String(x.email || '').trim().toLowerCase() === em)) || fresh[fresh.length - 1];
+        if (u) r.dataset.id = u.id;
+      }
       toast('Đã lưu');
     } catch (err) { showError(err); } finally { b.disabled = false; }
   });

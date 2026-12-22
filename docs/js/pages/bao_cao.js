@@ -24,7 +24,7 @@ function occCard(oc, prev, pf, pt, s) {
   const L = oc.lost;
   const chan = (label, c) => html`<tr><td>${label}</td><td class="num">${c.booked}</td><td class="num">${c.count}</td><td class="num">${pct(c.pct)}</td><td class="num">${fmtDur(c.minutes)}</td></tr>`;
   return html`<section class="card occ"><h2>Hiệu suất lấp box</h2>
-    <p class="small muted">Box có khách ngồi được bao nhiêu phần thời gian mở cửa (${fmtMin(openMin)}–${fmtMin(closeMin)}). 100% là cả ${oc.boxes.length} box kín khách suốt giờ mở cửa.${hasSpecial ? ' Ngày nghỉ không tính, ngày giờ riêng tính theo giờ riêng.' : ''}</p>
+    <p class="small muted">Box có khách ngồi được bao nhiêu phần thời gian mở cửa (${fmtMin(openMin)}–${fmtMin(closeMin)}). 100% là cả ${oc.boxes.length} box kín khách suốt giờ mở cửa.${hasSpecial ? ' Ngày nghỉ không có khách không tính (ngày nghỉ vẫn có khách ngồi thì tính theo giờ chung), ngày giờ riêng tính theo giờ riêng.' : ''}</p>
     <div class="occ-top">
       <div class="occ-big"><span>Lấp chung</span><b>${pct(oc.pct)}</b>
         <small>${gio(oc.minutes)} giờ khách ngồi trên ${gio(oc.capMin)} giờ box mở cửa</small>
@@ -43,7 +43,7 @@ function occCard(oc, prev, pf, pt, s) {
     <div class="occ-lost"><div><span>Giờ box bị giữ</span><b>${fmtDur(L.minutes)}</b></div><div><span>Không đến</span><b>${pct(L.pct)}</b><small>${L.count} / ${L.booked} lượt đặt</small></div></div>
     <div class="scroll-x"><table class="tbl t-chan"><thead><tr><th>Ai đặt</th><th class="num">Lượt đặt</th><th class="num">Không đến</th><th class="num">Tỷ lệ</th><th class="num">Giờ giữ</th></tr></thead>
     <tbody>${chan('Khách tự đặt qua link', L.link)}${chan('Nhân viên ghi', L.staff)}</tbody></table></div>
-    <p class="small muted">Cách tính: mỗi lượt đặt không đến (nhân viên bấm Không đến hoặc web tự nhả) giữ box từ giờ hẹn tới lúc bấm; nếu không biết lúc bấm thì tính ${s.lateMin || 15} phút chờ. Lượt đặt nhiều box tính mỗi box một lượt; lượt huỷ trước không tính.</p>
+    <p class="small muted">Cách tính: mỗi lượt đặt không đến (nhân viên bấm Không đến hoặc web tự nhả) giữ box từ giờ hẹn tới lúc bấm; nếu không biết lúc bấm thì tính ${s.lateMin || 15} phút chờ. Lượt đặt nhiều box tính mỗi box một lượt; lượt huỷ trước, lượt bị nhả vì quán nghỉ hoặc hẹn ngoài giờ mở không tính.</p>
   </section>`;
 }
 
