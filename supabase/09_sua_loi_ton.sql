@@ -4,6 +4,7 @@
 -- B3. Lượt đã "Đã gọi xác nhận" mà bị đổi sang ngày khác (nhân viên sửa phiếu hoặc khách tự đổi qua link):
 --     ghi nhật ký "Đổi sang ngày khác, cần gọi lại" → web nhắc gọi lại như chưa gọi; app_visit_called cho ghi cuộc gọi mới sau dấu đó.
 -- B4. Lưu nhân viên trùng email: báo "Email này đã có trong danh sách nhân viên" thay cho lỗi thô của máy chủ.
+-- B5 (người duyệt 22/12, cùng gốc A2): web tự chuyển lượt khỏi box TẠM NGỪNG thì nhật ký ghi "vì box tạm ngừng" (trước luôn ghi "vì còn khách").
 -- Thân hàm chép từ bản đang chạy trên máy chủ (pg_get_functiondef 22/12), chỉ thêm đúng phần sửa.
 
 -- ===== B1. Chuẩn hoá số điện thoại (giống normPhone ở web rules.js) =====
@@ -125,6 +126,35 @@ begin
 exception when unique_violation then
   -- Hai máy cùng lưu một email trong cùng lúc: máy sau gặp ràng buộc trùng
   raise exception 'LOI: Email này đã có trong danh sách nhân viên';
+end $$;
+
+-- ===== B5. Tự nhả / tự chuyển (chạy mỗi phút): chép từ bản đang chạy, chỉ đổi lý do trong nhật ký Tự chuyển =====
+create or replace function public.app__tick() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare s settings; v visits; b boxes; k bookings; tobox text; fromname text; n_nha int := 0; n_chuyen int := 0;
+begin
+  perform pg_advisory_xact_lock(4242);
+  select * into s from settings where id = 1;
+  for v in select * from visits where status = 'dat' and app__vn_ts(biz_date, start_min) + make_interval(mins => s.late_min) < now() loop
+    update visits set status = 'vang' where id = v.id;
+    insert into visit_log (visit_id, by_name, action) values (v.id, 'Hệ thống', 'Tự nhả: quá 15 phút chưa đến');
+    n_nha := n_nha + 1;
+  end loop;
+  for v in select x.* from visits x join boxes bx on bx.id = x.box_id
+           where x.status = 'dat' and app__vn_ts(x.biz_date, x.start_min) - make_interval(mins => s.move_before_min) <= now()
+             and (not bx.active or exists (select 1 from visits y where y.box_id = x.box_id and y.status = 'ngoi')) loop
+    select * into b from boxes where id = v.box_id;
+    select * into k from bookings where id = v.booking_id;
+    tobox := app__pick_box(v.biz_date, v.start_min, v.dur_min, coalesce(k.want_floor, b.floor), coalesce(k.want_window, b."window"), true, v.id, true);
+    if tobox is not null and tobox <> v.box_id then
+      update visits set box_id = tobox where id = v.id;
+      insert into visit_log (visit_id, by_name, action, detail)
+      values (v.id, 'Hệ thống', 'Tự chuyển từ ' || b.name || case when coalesce(b.active, true) then ' vì còn khách' else ' vì box tạm ngừng' end,
+              b.name || ' → ' || (select name from boxes where id = tobox));
+      n_chuyen := n_chuyen + 1;
+    end if;
+  end loop;
+  return jsonb_build_object('nha', n_nha, 'chuyen', n_chuyen, 'ket', app__stuck());
 end $$;
 
 -- ===== Quyền: hàm nội bộ mới không ai gọi từ web (hàm cũ thay thân giữ nguyên quyền) =====

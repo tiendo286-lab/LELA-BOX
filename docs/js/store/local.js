@@ -135,7 +135,11 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
     for (const a of acts) {
       const v = st.visits.find((x) => x.id === a.visitId);
       if (a.type === 'nha') { v.status = 'vang'; sysLog(v, 'Hệ thống', 'Tự nhả: quá 15 phút chưa đến'); res.nha++; }
-      else if (a.type === 'chuyen') { const from = bname(v.boxId); v.boxId = a.toBoxId; sysLog(v, 'Hệ thống', `Tự chuyển từ ${from} vì còn khách`, `${from} → ${bname(a.toBoxId)}`); res.chuyen++; }
+      else if (a.type === 'chuyen') {
+        // Lý do đúng như app__tick (tệp 09): box tạm ngừng hay box còn khách
+        const from = bname(v.boxId), off = (st.boxes.find((b) => b.id === v.boxId) || {}).active === false;
+        v.boxId = a.toBoxId; sysLog(v, 'Hệ thống', `Tự chuyển từ ${from} vì ${off ? 'box tạm ngừng' : 'còn khách'}`, `${from} → ${bname(a.toBoxId)}`); res.chuyen++;
+      }
       else res.ket.push(a.visitId);
     }
     st.lastAuto = { at: clock.now(), ket: res.ket };

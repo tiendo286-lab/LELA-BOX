@@ -109,6 +109,24 @@ begin
   then ok := ok + 1; r := r || 'ĐẠT email nhân viên trùng; ';
   else bad := bad + 1; r := r || 'SAI email trùng (' || coalesce(m1, 'null') || ' | ' || coalesce(m2, 'null') || ' | ' || coalesce(m3, 'null') || ' | ' || coalesce(m4, 'null') || '); '; end if;
 
+  -- 8. B5: web tự chuyển lượt khỏi box tạm ngừng → nhật ký "vì box tạm ngừng"; khỏi box còn khách → "vì còn khách" như cũ
+  perform set_config('request.jwt.claims', as_nv, true);
+  x := app_booking_create(jsonb_build_object('name', 'Khách thử 09f', 'phone', '0900000906', 'date', d1, 'startMin', 1200, 'durMin', 120, 'people', 1, 'boxIds', jsonb_build_array('b12')));
+  v1 := x->'visits'->0->>'id';
+  x := app_booking_create(jsonb_build_object('name', 'Khách thử 09g', 'phone', '0900000907', 'date', d1, 'startMin', 1200, 'durMin', 120, 'people', 1, 'boxIds', jsonb_build_array('b5')));
+  kid := x->'visits'->0->>'id';
+  insert into visits (box_id, status, biz_date, start_min, dur_min, people, in_at) values ('b5', 'ngoi', today, null, 180, 1, now());   -- khách lẻ đang ngồi Box 5
+  update boxes set active = false where id = 'b12';
+  update settings set move_before_min = 10080 where id = 1;   -- (trong giao dịch) cho lượt ngày mai vào diện tự chuyển ngay
+  perform app__tick();
+  m1 := (select l.action from visit_log l where l.visit_id = v1 and l.action like 'Tự chuyển%' order by l.id desc limit 1);
+  m2 := (select l.action from visit_log l where l.visit_id = kid and l.action like 'Tự chuyển%' order by l.id desc limit 1);
+  if m1 = 'Tự chuyển từ ' || (select name from boxes where id = 'b12') || ' vì box tạm ngừng'
+     and m2 = 'Tự chuyển từ ' || (select name from boxes where id = 'b5') || ' vì còn khách'
+     and (select box_id from visits where id = v1) <> 'b12' and (select box_id from visits where id = kid) <> 'b5'
+  then ok := ok + 1; r := r || 'ĐẠT nhật ký tự chuyển ghi đúng lý do; ';
+  else bad := bad + 1; r := r || 'SAI lý do tự chuyển (' || coalesce(m1, 'null') || ' | ' || coalesce(m2, 'null') || '); '; end if;
+
   -- 7. Quyền: hàm nội bộ mới không gọi được từ web; trigger có mặt
   if (case when to_regprocedure('public.app__called(text)') is null or to_regprocedure('public.app__visit_recall()') is null then false
            else not has_function_privilege('anon', 'public.app__called(text)', 'execute') and not has_function_privilege('authenticated', 'public.app__called(text)', 'execute')

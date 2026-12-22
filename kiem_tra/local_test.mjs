@@ -162,6 +162,15 @@ await t('tick nhả + chuyển', async () => {
   const moved = snap.visits.find((v) => v.status === 'dat' && v.startMin === 885);
   eq([r.nha, r.chuyen, nha.status, nha.log.at(-1).action, moved.boxId, moved.log.at(-1).action], [1, 1, 'vang', 'Tự nhả: quá 15 phút chưa đến', 'b2', 'Tự chuyển từ Box 1 vì còn khách']);
 });
+await t('tick chuyển khỏi box tạm ngừng: nhật ký ghi đúng lý do (22/12)', async () => {
+  clock.set(atMs(D, 690)); const s = createLocalStore({ storage: mem(), seed: false }); await s.login('u_chu');
+  await s.createBooking(B({ boxIds: ['b1'], startMin: 885, people: 1 }));
+  const b1 = (await s.listBoxes({ all: true })).find((b) => b.id === 'b1');
+  await s.saveBox({ ...b1, active: false });
+  clock.set(NOWP); const r = await s.tick();
+  const moved = (await s.snapshot(D)).visits.find((v) => v.status === 'dat' && v.startMin === 885);
+  eq([r.chuyen, moved.boxId !== 'b1', moved.log.at(-1).action], [1, true, 'Tự chuyển từ Box 1 vì box tạm ngừng']);
+});
 await t('đặt 21:00 giữ 120 phút', async () => {
   const s = await fresh(); const r = await s.createBooking(B({ startMin: 1260, boxIds: ['b3'], people: 1 }));
   eq(r.visits[0].durMin, 120);
