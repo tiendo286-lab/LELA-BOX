@@ -365,4 +365,54 @@ await t('saveSpecialDay: giờ ngoài 00:00–23:30 (24:00, 99:30) → LOI', asy
   eq([await g('24:00'), await g('99:30')], ['LOI', 'LOI']);
 });
 
+// ===== Sửa tồn 22/12 (đợt B) — bản chạy thử làm như máy chủ tệp 09 =====
+await t('B1: khách gõ +84 0… lưu đúng số 0…', async () => {
+  const s = await fresh(); const r = await s.createBooking(B({ phone: '+84 0987 654 321', boxIds: ['b1'] }));
+  eq((await s.snapshot(D)).customers.find((c) => c.id === r.booking.customerId).phone.replace(/\D/g, ''), '0987654321');
+});
+await t('B2: phiếu có box đã vào: box đã vào + box đặt ≤ 3', async () => {
+  const s = await fresh(); const r = await s.createBooking(B({ boxIds: ['b1', 'b2'], people: 4 }));
+  clock.set(atMs(D, 660)); await s.checkIn(r.visits[0].id);
+  const over = await msg(() => s.updateBooking(r.booking.id, B({ boxIds: ['b2', 'b3', 'b4'], people: 4 })));
+  const okv = await code(() => s.updateBooking(r.booking.id, B({ boxIds: ['b2', 'b3'], people: 4 })));
+  const o = await s.createBooking(B({ boxIds: ['b5'], startMin: 900, people: 2 }));
+  const ok3 = await code(() => s.updateBooking(o.booking.id, B({ boxIds: ['b5', 'b6', 'b7'], startMin: 900, people: 6 })));
+  eq([over, okv, ok3], ['LOI: Phiếu đã có 1 box vào, cả phiếu tối đa 3 box', 'OK', 'OK']);
+});
+await t('B3: đã gọi rồi nhân viên đổi sang ngày khác → ghi dấu cần gọi lại, gọi lại được 1 lần; đổi giờ cùng ngày giữ nguyên', async () => {
+  const s = await fresh(); const r = await s.createBooking(B({ boxIds: ['b1'], people: 2 })); const id = r.visits[0].id;
+  await s.visitCalled(id);
+  await s.updateBooking(r.booking.id, B({ boxIds: ['b1'], people: 2, startMin: 720 }));
+  const D2 = addDays(D, 2);
+  const u = await s.updateBooking(r.booking.id, B({ boxIds: ['b1'], people: 2, startMin: 720, date: D2 }));
+  const v1 = u.visits.find((v) => v.id === id), marks = (v) => v.log.filter((l) => l.action === 'Đổi sang ngày khác, cần gọi lại');
+  await s.visitCalled(id); const v2 = await s.visitCalled(id);
+  eq([marks(v1).length, marks(v1)[0]?.detail, marks(v1)[0]?.by, v2.log.filter((l) => l.action === 'Đã gọi xác nhận').length],
+     [1, 'Hẹn mới 21/11 12:00', 'Nhân viên A (thử)', 2]);
+});
+await t('B3: chưa gọi mà đổi ngày → không ghi dấu', async () => {
+  const s = await fresh(); const r = await s.createBooking(B({ boxIds: ['b1'], people: 2 }));
+  const u = await s.updateBooking(r.booking.id, B({ boxIds: ['b1'], people: 2, date: addDays(D, 1) }));
+  eq(u.visits[0].log.some((l) => l.action === 'Đổi sang ngày khác, cần gọi lại'), false);
+});
+await t('B3: đã gọi rồi khách tự đổi sang ngày khác → dấu cần gọi lại, người ghi Khách tự đổi', async () => {
+  const s = await pubStore(); await s.pubBook(P());
+  await s.login('u_a'); const v0 = (await s.snapshot(D)).visits.find((y) => y.status === 'dat'); await s.visitCalled(v0.id); await s.logout();
+  const r = await s.pubLookup({ phone: '0987654321' });
+  const D2 = addDays(D, 1);
+  await s.pubChange({ phone: '0987654321', ticket: r.ticket, bookingId: r.booking.id, date: D2, startMin: 900, floor: 1, window: true });
+  await s.login('u_a'); const v = (await s.snapshot(D2)).visits.find((y) => y.id === v0.id);
+  const m = v.log.filter((l) => l.action === 'Đổi sang ngày khác, cần gọi lại');
+  eq([m.length, m[0]?.by, m[0]?.detail], [1, 'Khách tự đổi', 'Hẹn mới 20/11 15:00']);
+});
+await t('B4: email nhân viên trùng → LOI dễ hiểu; sửa người cũ giữ email của mình được', async () => {
+  const s = await fresh('u_chu');
+  const l = await s.saveStaff({ name: 'NV thử 09', role: 'nv', email: 'nv.thu09@vi-du.local' });
+  const me = l.find((u) => u.email === 'nv.thu09@vi-du.local');
+  eq([await msg(() => s.saveStaff({ name: 'NV trùng', role: 'nv', email: ' NV.Thu09@Vi-du.local ' })),
+      await code(() => s.saveStaff({ id: me.id, name: 'NV thử đổi tên', role: 'nv', email: 'nv.thu09@vi-du.local' })),
+      (await s.saveStaff({ name: 'Không email', role: 'nv' })).filter((u) => u.name === 'Không email').length],
+     ['LOI: Email này đã có trong danh sách nhân viên', 'OK', 1]);
+});
+
 done();

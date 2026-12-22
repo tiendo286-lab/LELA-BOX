@@ -6,8 +6,15 @@ const MIN = 60000;
 
 export function normPhone(s) {
   let d = String(s || '').replace(/\D/g, '');
-  if (d.startsWith('84') && d.length >= 11) d = '0' + d.slice(2);
+  // "+84 0366…" (gõ cả 84 lẫn số 0): bỏ 84, phần còn lại đã có 0 thì không thêm 0 nữa (giống app__norm_phone, tệp 09)
+  if (d.startsWith('84') && d.length >= 11) d = d[2] === '0' ? d.slice(2) : '0' + d.slice(2);
   return d;
+}
+
+// Một phiếu tối đa 3 box, tính cả box đã vào ngồi / đã về của phiếu (giống app_booking_update, tệp 09). '' = được
+export function groupBoxError(visitsOfBooking, nBoxes) {
+  const used = (visitsOfBooking || []).filter((v) => v.status === 'ngoi' || v.status === 've').length;
+  return used && used + nBoxes > 3 ? `Phiếu đã có ${used} box vào, cả phiếu tối đa 3 box` : '';
 }
 
 // Che tên khách cho trang công khai: "Minh Anh" → "M*** A**" (giống app__mask_name ở máy chủ)

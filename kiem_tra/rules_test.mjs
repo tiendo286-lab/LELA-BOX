@@ -1,6 +1,7 @@
 import { t, eq, done } from './t.mjs';
 import { atMs } from '../docs/js/time.js';
 import { normPhone, extraHours, suggestBoxCount, holdRange, clashes, checkBooking, checkCheckIn, freeBoxes, maskName } from '../docs/js/rules.js';
+import * as rules from '../docs/js/rules.js';
 
 const S = { open: '08:00', close: '23:00', holdMin: 180, freeMin: 180, graceMin: 10, lateMin: 15, perBox: 3 };
 const D = '2026-11-19';
@@ -55,5 +56,17 @@ await t('checkBooking ngày giờ riêng 14:00–20:00: 10:00 bị chặn', () =
 await t('checkBooking ngày giờ riêng: 18:30 giữ 180 → cắt còn 90 tới giờ đóng 20:00', () => { const r = checkBooking(input({ date: '2026-11-20', startMin: 1110 }), ctx([], { settings: S3 })); eq([r.error, r.durMin], [null, 90]); });
 await t('checkBooking ngày rộng hơn giờ chung 06:00–23:30: 06:00 được', () => eq(checkBooking(input({ date: '2026-11-21', startMin: 360 }), ctx([], { settings: S3 })).error, null));
 await t('checkBooking ngày nghỉ: nhân viên vẫn ghi phiếu theo giờ chung', () => eq(checkBooking(input({ date: '2026-11-22', startMin: 840 }), ctx([], { settings: S3 })).error, null));
+
+// ===== Sửa tồn 22/12 (đợt B) =====
+await t('normPhone +84 kèm số 0 → không thành 00… (B1)', () => eq(
+  ['+84 0366 928 097', '+84 366 928 097', '84366928097', '0366928097', '0846 123 456', '', null].map(normPhone),
+  ['0366928097', '0366928097', '0366928097', '0366928097', '0846123456', '', '']));
+await t('giới hạn 3 box của phiếu tính cả box đã vào / đã về (B2)', () => eq([
+  rules.groupBoxError?.([{ status: 'ngoi' }, { status: 'dat' }], 3),
+  rules.groupBoxError?.([{ status: 'ngoi' }, { status: 'dat' }], 2),
+  rules.groupBoxError?.([{ status: 've' }, { status: 'ngoi' }], 2),
+  rules.groupBoxError?.([{ status: 'dat' }, { status: 'huy' }, { status: 'vang' }], 3),
+  rules.groupBoxError?.([], 3),
+], ['Phiếu đã có 1 box vào, cả phiếu tối đa 3 box', '', 'Phiếu đã có 2 box vào, cả phiếu tối đa 3 box', '', '']));
 
 done();

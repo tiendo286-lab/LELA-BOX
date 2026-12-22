@@ -1,9 +1,9 @@
 // Bản cắm dữ liệu CHẠY THỬ: lưu trong trình duyệt (localStorage). Cùng giao diện với store/supabase.js.
 import * as clock from '../clock.js';
 import { atMs, fromMs, addDays, fmtDur, fmtMin, daySettings, dayWindow, openAt } from '../time.js';
-import { checkBooking, checkCheckIn, clashes, holdRange, extraHours, normPhone, STATUS_LABEL, holdMinutes, onlineSlots, availByKind, pickBox, autoActions, maskName } from '../rules.js';
+import { checkBooking, checkCheckIn, clashes, holdRange, extraHours, normPhone, STATUS_LABEL, holdMinutes, onlineSlots, availByKind, pickBox, autoActions, maskName, groupBoxError } from '../rules.js';
 import { addSales, ensureSales, addSalesSample, orderStatsOf, SALES_DEFAULTS } from './local_ban.js';
-import { CALLED } from '../board.js';
+import { calledLog, RECALL } from '../board.js';
 
 const KEY = 'lelabox.v1';
 const MIN = 60000;
@@ -247,6 +247,7 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       const from = `${dm(v.date)} ${fmtMin(v.startMin)} ${bname(v.boxId)}`;
       const k = st.bookings.find((x) => x.id === v.bookingId);
       if (k) Object.assign(k, { date, startMin, durMin, wantFloor: want.floor, wantWindow: want.window });
+      if (date !== v.date && calledLog(v)) sysLog(v, 'Khách tự đổi', RECALL, `Hẹn mới ${dm(date)} ${fmtMin(startMin)}`);   // như trigger visits_recall
       Object.assign(v, { boxId, date, startMin, durMin, wantFloor: want.floor, wantWindow: want.window });
       sysLog(v, 'Khách tự đổi', 'Khách tự đổi qua link', `${from} → ${dm(date)} ${fmtMin(startMin)} ${bname(boxId)}`);
       save();
@@ -274,6 +275,9 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       if (!String(u.name || '').trim()) err('LOI', 'Nhập tên nhân viên');
       if (!['chu', 'ql', 'nv'].includes(u.role)) err('LOI', 'Chọn vai trò');
       const cur = u.id && st.staff.find((x) => x.id === u.id);
+      // Email trùng người khác (không kể chữ hoa / khoảng trắng) → báo như app_staff_save (tệp 09)
+      const em = String(u.email || '').trim().toLowerCase();
+      if (em && st.staff.some((x) => x !== cur && String(x.email || '').trim().toLowerCase() === em)) err('LOI', 'Email này đã có trong danh sách nhân viên');
       if (cur) Object.assign(cur, { name: u.name.trim(), role: u.role, email: u.email || '' });
       else st.staff.push({ id: id(), name: u.name.trim(), role: u.role, email: u.email || '' });
       save(); return copy(st.staff);
@@ -366,13 +370,18 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       const ctxNow = sameTime ? Math.min(now, atMs(k.date, k.startMin)) : now;
       const r = checkBooking(input, ctx({ ignoreVisitIds: open.map((v) => v.id), now: ctxNow }));
       if (r.error) err(clashCode(r.error), r.error);
+      const gb = groupBoxError(mine, input.boxIds.length);
+      if (gb) err('LOI', gb);
       const c = upsertCustomer(input);
       Object.assign(k, { customerId: c.id, date: input.date, startMin: input.startMin, durMin: r.durMin, people: Number(input.people) || 1, channel: input.channel || k.channel, note: input.note || '' });
       const ppl = splitPeople(k.people, input.boxIds.length);
       input.boxIds.forEach((boxId, i) => {
         let v = open.find((x) => x.boxId === boxId);
         if (!v) { v = { id: id(), bookingId: k.id, boxId, status: 'dat', inAt: null, outAt: null, log: [] }; st.visits.push(v); log(v, 'Thêm box vào phiếu'); }
-        else log(v, 'Sửa phiếu');
+        else {
+          if (v.date !== k.date && calledLog(v)) log(v, RECALL, `Hẹn mới ${dm(k.date)} ${fmtMin(k.startMin)}`);   // như trigger visits_recall
+          log(v, 'Sửa phiếu');
+        }
         Object.assign(v, { customerId: c.id, date: k.date, startMin: k.startMin, durMin: k.durMin, people: ppl[i] });
       });
       open.filter((v) => !input.boxIds.includes(v.boxId)).forEach((v) => { v.status = 'huy'; log(v, 'Bỏ box khỏi phiếu'); });
@@ -421,8 +430,8 @@ export function createLocalStore({ storage = globalThis.localStorage, seed = tru
       if (v.status !== 'dat') err('LOI', 'Lượt này không ở trạng thái Đã đặt');
       let changed = false;
       for (const x of st.visits.filter((y) => y.status === 'dat' && (y.id === v.id || (v.bookingId && y.bookingId === v.bookingId)))) {
-        if ((x.log || []).some((l) => l.action === CALLED)) continue;
-        log(x, CALLED, `Hẹn ${fmtMin(x.startMin)} · ${(st.boxes.find((b) => b.id === x.boxId) || { name: x.boxId }).name}`);
+        if (calledLog(x)) continue;   // đã gọi (và chưa đổi sang ngày khác)
+        log(x, 'Đã gọi xác nhận', `Hẹn ${fmtMin(x.startMin)} · ${(st.boxes.find((b) => b.id === x.boxId) || { name: x.boxId }).name}`);
         changed = true;
       }
       if (changed) save();

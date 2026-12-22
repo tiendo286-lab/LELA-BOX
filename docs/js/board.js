@@ -47,7 +47,14 @@ const CALL_BEFORE = 120 * MIN;   // khách từng không đến: nhắc gọi x�
 
 // Nhật ký lượt ghi khi nhân viên bấm "Đã gọi xác nhận" (máy chủ: app_visit_called)
 export const CALLED = 'Đã gọi xác nhận';
-export function calledLog(v) { return ((v && v.log) || []).find((l) => l.action === CALLED) || null; }
+// Đã gọi rồi mà lượt bị đổi sang ngày khác (máy chủ: trigger visits_recall, tệp 09) → cần gọi lại
+export const RECALL = 'Đổi sang ngày khác, cần gọi lại';
+// Cuộc gọi còn tính: cuộc gọi đầu tiên sau dấu "cần gọi lại" gần nhất (giống app__called ở máy chủ)
+export function calledLog(v) {
+  let got = null;
+  for (const l of (v && v.log) || []) { if (l.action === RECALL) got = null; else if (l.action === CALLED && !got) got = l; }
+  return got;
+}
 // Số lần khách của lượt đã không đến (snapshot.customers[i].noShows); khách lẻ / không rõ → 0
 export function noShowsOf(v, customers) {
   const c = v && v.customerId ? (customers || []).find((x) => x.id === v.customerId) : null;

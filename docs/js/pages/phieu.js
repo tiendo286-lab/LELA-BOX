@@ -1,7 +1,7 @@
 // Phiếu đặt trước (tạo / sửa / huỷ) — dùng chung cho Lịch, Bảng box, Khách.
 import { html, str, $, openSheet, toast, showError } from '../ui.js';
 import { fmtMin, fmtDay, fromMs, addDays, slots, atMs, dayWindow, daySettings } from '../time.js';
-import { checkBooking, clashes, normPhone } from '../rules.js';
+import { checkBooking, clashes, normPhone, groupBoxError } from '../rules.js';
 
 const CHANNELS = [['tiktok', 'TikTok'], ['facebook', 'Facebook'], ['zalo', 'Zalo'], ['goi', 'Gọi điện'], ['truc_tiep', 'Trực tiếp']];
 
@@ -110,7 +110,10 @@ export async function openBooking(ctx, opts = {}) {
     }
     function validate() {
       const inp = input();
-      const r = checkBooking(inp, vctx(inp));
+      const c0 = checkBooking(inp, vctx(inp));
+      // Sửa phiếu có box đã vào: box đã vào + box đặt ≤ 3 (máy chủ tệp 09)
+      const gb = !c0.error && booking ? groupBoxError(mine, inp.boxIds.length) : '';
+      const r = gb ? { ...c0, error: gb } : c0;
       $('#f-err', el).textContent = r.error || '';
       // Ngày quán nghỉ (đợt 3): báo ngay khi chọn ngày, đứng trước cảnh báo cũ; vẫn ghi phiếu được
       const dsel = daySettings(s, f.date.value);

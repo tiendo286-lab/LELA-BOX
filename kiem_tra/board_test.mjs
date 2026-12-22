@@ -89,4 +89,14 @@ await t('quen_ve ngày đóng 20:00: 20:05 đã nhắc, giờ chung thì chưa',
   [reminders([ngoi('v1', 'b5', 1020)], boxes, customers, at(1205), S3).map((r) => r.kind).includes('quen_ve'), kinds([ngoi('v1', 'b5', 1020)], at(1205)).includes('quen_ve')],
   [true, false]));
 
+// ===== Sửa tồn 22/12 (B3): đã gọi rồi đổi sang ngày khác → cần gọi lại; gọi lại sau dấu đó mới tính =====
+await t('calledLog: đổi sang ngày khác thì cần gọi lại', () => {
+  const goi1 = { at: at(845), by: 'NV', action: board.CALLED, detail: 'Hẹn 16:00 · Box 4' };
+  const doi = { at: at(846), by: 'NV', action: board.RECALL, detail: 'Hẹn mới 19/11 16:00' };
+  const goi2 = { at: at(847), by: 'NV', action: board.CALLED, detail: 'Hẹn 16:00 · Box 4' };
+  eq([board.RECALL, board.calledLog(hen({ log: [goi1, doi] })), board.calledLog(hen({ log: [goi1, doi, goi2] })), board.calledLog(hen({ log: [goi1, goi2] })),
+      goi([hen({ log: [goi1, doi] })], at(850)).length, goi([hen({ log: [goi1, doi, goi2] })], at(850)).length],
+     ['Đổi sang ngày khác, cần gọi lại', null, goi2, goi1, 1, 0]);
+});
+
 done();
